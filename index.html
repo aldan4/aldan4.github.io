@@ -20,7 +20,7 @@
 <li>a machine is something to talk to, not paw at</li>
 <li>ownership extends only to what one mind can grasp</li>
 <li>trust through understanding</li>
-<li>handmade code still has a home</li>
+<li>a zen garden for handmade code</li>
 </ul>
 
 <h2>specifications</h2>
@@ -39,6 +39,7 @@
 <li><a href="https://github.com/aldan4/aldan4.github.io/releases/latest/download/aldan-windows.zip">windows</a></li>
 <li><a href="https://github.com/aldan4/aldan4.github.io/releases/latest/download/aldan-android.apk">android</a></li>
 <li><a href="https://github.com/aldan4/aldan4.github.io/releases/latest/download/aldan-qemu.zip">qemu image</a></li>
+<li><a href="https://github.com/aldan4/aldan4.github.io/releases/latest/download/aldan-canmv.zip">canmv-k230 sd card image</a></li>
 </ul>
 
 <h2>qemu</h2>
@@ -52,7 +53,7 @@ then:</p>
 <li>start the machine with the firmware as bios, the disk on an nvme device, and a virtio display and keyboard:
 <pre>qemu-system-riscv64 -M virt -m 16M -smp 1 \
   -display sdl -serial stdio -monitor none \
-  -cpu rv64,v=true,vlen=256,zba=true,zbb=true,zbs=true,num-triggers=8 \
+  -cpu rv64,v=false,zba=true,zbb=true \
   -bios bootmgr.bin \
   -drive file=disk.img,if=none,id=d0,format=raw,snapshot=on \
   -device nvme,drive=d0,serial=aldan \
@@ -64,6 +65,26 @@ then:</p>
 <li>close the window to quit; <code>snapshot=on</code> keeps <code>disk.img</code> untouched, so changes are not saved</li>
 </ol>
 <p>for convenience the archive also has <code>run.sh</code>, which runs the same command.</p>
+
+<h2>canmv</h2>
+<p>aldan also runs on real hardware: the canmv-k230 v3.0 board.
+<a href="https://github.com/aldan4/aldan4.github.io/releases/latest/download/aldan-canmv.zip">download the sd card image</a>
+and unpack it: it holds <code>aldan-canmv.img</code>, a whole card (96 mb), and a <code>README.txt</code>.
+then:</p>
+<ol>
+<li>write the image to a microsd card from its first sector; everything on the card is lost, so check the device name twice:
+<pre># macos
+diskutil unmountDisk /dev/diskN
+sudo dd if=aldan-canmv.img of=/dev/rdiskN bs=1m
+
+# linux
+sudo dd if=aldan-canmv.img of=/dev/sdX bs=1M conv=fsync</pre></li>
+<li>put the card in the board and connect a display to the hdmi port (1920x1080)</li>
+<li>plug a usb keyboard into usb0, a usb-c port, through an otg adapter (usb-c plug to usb-a socket)</li>
+<li>power the board through its other usb-c port; aldan boots to the prompt</li>
+<li>that port is also a serial console (the first usb serial port, 115200 8n1) carrying the boot log, should the screen stay dark</li>
+</ol>
+<p>changes are kept on the card: drive b starts empty and is yours.</p>
 
 <h2>codex</h2>
 <ul>
@@ -78,7 +99,6 @@ then:</p>
 <p><img src="assets/screenshots/screen--aldos_repl.png" alt="aldos repl"></p>
 <p><img src="assets/screenshots/screen--aldos_editor.png" alt="aldos editor"></p>
 <p><img src="assets/screenshots/screen--aldos_reader.png" alt="aldos reader"></p>
-<p><img src="assets/screenshots/screen--aldos_debugger.png" alt="aldos debugger"></p>
 <p><img src="assets/screenshots/screen--aldos_picture.png" alt="aldos picture"></p>
 <p><img src="assets/screenshots/screen--aldos_plot.png" alt="aldos plot"></p>
 <p><img src="assets/screenshots/screen--aldos_snake.png" alt="aldos snake"></p>

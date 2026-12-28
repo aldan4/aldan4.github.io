@@ -25,7 +25,7 @@ riscv codex.</p>
 <tbody>
 <tr><td>Machine</td><td>A 64-bit RISC-V computer with 16 MB of memory: a screen, a keyboard, a disk, sound, a network and a host directory</td></tr>
 <tr><td>Firmware</td><td>The boot ROM. It owns every driver and publishes one call table</td></tr>
-<tr><td>Almac</td><td>The resident binary, and the only one: the language, its compiler and the emergency prompt</td></tr>
+<tr><td>Almac</td><td>The resident binary, and the only one: the language, its compiler and the boot loop</td></tr>
 <tr><td>Aldos</td><td>The task, memory, volume, file and service managers, written in almac</td></tr>
 <tr><td>Core</td><td>The library every program draws on</td></tr>
 <tr><td>Programs</td><td>The applications, loom among them</td></tr>
@@ -52,9 +52,10 @@ riscv codex.</p>
 <tr><th>Path</th><th>What it holds</th></tr>
 </thead>
 <tbody>
-<tr><td>/a/almac.bin</td><td>The resident binary</td></tr>
-<tr><td>/a/rc.alm</td><td>The start-up script</td></tr>
-<tr><td>/a/rc</td><td>The module the commands come from</td></tr>
+<tr><td>/a/almorun.alm</td><td>The runtime the firmware loads</td></tr>
+<tr><td>/a/shell.alm</td><td>The boot module: the shell</td></tr>
+<tr><td>/a/prelude.alm</td><td>What every prompt line starts with</td></tr>
+<tr><td>/a/prelude</td><td>The modules the commands come from</td></tr>
 <tr><td>/a/core</td><td>The core library</td></tr>
 <tr><td>/a/aldos</td><td>The operating-system modules</td></tr>
 <tr><td>/a/modules</td><td>The applications</td></tr>
@@ -71,17 +72,18 @@ its parent.</p>
 <h2 id="boot">Boot</h2>
 <ul>
 <li>The firmware reads the device tree, publishes its call table, and brings up the screen, the disk, the host directory, the network, the keyboard and the sound.</li>
-<li>It loads /a/almac.bin from the boot disk and jumps to it. A failure here is reported by the firmware.</li>
-<li>Almac reads /a/rc.alm. Its imports bring up the core library and the aldos modules beneath it, and its definitions make the commands.</li>
-<li>The last line of rc.alm starts loom, which takes the screen and does not return.</li>
+<li>It places /a/almorun.almo, the runtime, and runs it. A failure here is reported by the firmware.</li>
+<li>Almorun loads /a/shell.alm, the boot module. Its imports bring up the core library and the aldos modules beneath it.</li>
+<li>The shell's body starts the shell: loom, which takes the screen and does not return, or on a machine with no screen the same prompt on the serial line.</li>
+<li>The prompt compiles /a/prelude.alm before the first line: its imports are every line's, and its aliases of /a/prelude/commands make the commands.</li>
 </ul>
-<p>A fault in rc.alm is reported as a module, a line and a
-reason, and leaves the machine at the emergency prompt; loom
-typed there goes back to the environment.</p>
+<p>A module almorun cannot load is reported on the serial line,
+and without the shell the machine stops there. A fault in the
+prelude is said once at the prompt as a module, a line and a
+reason, and the prompt goes on without it. A hardware trap in
+a typed line is answered at the prompt as a machine fault.</p>
 <ul>
-<li>reset gives every module up, reads rc.alm again and starts loom again, without the firmware. It is how a change to rc.alm or to a config takes.</li>
-<li>reboot goes through the firmware again, as a power cycle would.</li>
-<li>halt powers the machine off. Nothing is saved.</li>
+<li>reset gives every module up, loads the shell again and reads the prelude again, without the firmware. It is how a change to the prelude or to a config takes.</li>
 </ul>
 <h2 id="loom">Loom</h2>
 <p>Loom is the environment, and the only prompt a working machine
@@ -113,12 +115,11 @@ when it is narrow (a phone held upright).</p>
 <tr><td>Drawing</td><td>One plot drawing, half or whole: plot 'path</td></tr>
 <tr><td>Music</td><td>A tune or a recording: play 'path</td></tr>
 <tr><td>Journal</td><td>What the services write: journal</td></tr>
-<tr><td>Debugger</td><td>A session of the debugger: launch &quot;line&quot;</td></tr>
 <tr><td>Keys</td><td>The keys codex, at the window's section: f1</td></tr>
 </tbody>
 </table>
-<p>Of the picture, the drawing, the music, the journal and the
-debugger there is one window each: opening another thing in
+<p>Of the picture, the drawing, the music and the journal there
+is one window each: opening another thing in
 it brings that window up holding it. A codex opens in a reader with help
 'name: keys, aldos, aldan, almac, snippets or markoff. The
 viewer shows any text file as written, a markoff document
@@ -139,6 +140,40 @@ function, called by its name.</p>
 &gt; cp 'aldos_keys.moff, '/b
 &gt; edit &quot;/b/my notes&quot;
 </pre>
+<p>When a line fails, the prompt says where. A fault it raised
+and did not handle is named as module.kind, after it what the
+functions it left noted of it, then the function it was raised
+in and each it left, the innermost first, each with its line.</p>
+<pre>
+&gt; file.size '/a/nope.txt
+!file.not_found  file /a/nope.txt
+  file.size  core/file.alm:156
+  prompt
+</pre>
+<p>A function notes what it knows where its values live, with a
+defer! that runs only when a fault leaves it — nothing is paid
+when none does, or when the fault is handled:</p>
+<pre>
+read_number fn (to r reader) -&gt; int ! dano
+  ...
+  defer! noted_at r.src, r.pos;  -- fault.note &quot;dano line {...}&quot;
+</pre>
+<p>A trap — a bad access, a misaligned one, an illegal
+instruction — ends the line and nothing else. It comes back as
+machine's fault: the prompt names it, the trap and its address,
+each function the line was in with its line, and the registers
+holding the struck function's names (a0.. in a function that
+calls nothing, s2.. in one that does, in the order they were
+declared).</p>
+<pre>
+&gt; sieve.count 100
+!machine.access
+  trap: load access fault at 0x8
+  sieve.mark  programs/math/sieve.alm:41
+  sieve.count  programs/math/sieve.alm:58
+  prompt
+  s2 0x64 s3 0x65
+</pre>
 <h3>Files</h3>
 <table>
 <thead>
@@ -146,30 +181,45 @@ function, called by its name.</p>
 </thead>
 <tbody>
 <tr><td>ls</td><td>List the working directory</td></tr>
-<tr><td>lsd 'path</td><td>List a directory</td></tr>
-<tr><td>cd 'path</td><td>Change the working directory</td></tr>
-<tr><td>cd '.</td><td>Say the working directory</td></tr>
-<tr><td>cat 'path</td><td>Print a short text file</td></tr>
-<tr><td>touch 'path</td><td>Create an empty file</td></tr>
-<tr><td>mkdir 'path</td><td>Create a directory</td></tr>
-<tr><td>rmdir 'path</td><td>Remove an empty directory</td></tr>
-<tr><td>rm 'path</td><td>Remove a file or a tree, for good</td></tr>
+<tr><td>lsd 'dir</td><td>List a directory</td></tr>
+<tr><td>cd 'dir</td><td>Change the working directory</td></tr>
+<tr><td>cat 'file</td><td>Print a short text file</td></tr>
+<tr><td>touch 'file</td><td>Create an empty file</td></tr>
+<tr><td>mkdir 'dir</td><td>Create a directory</td></tr>
+<tr><td>rmdir 'dir</td><td>Remove an empty directory</td></tr>
 <tr><td>cp 'a, 'b</td><td>Copy a file or a tree</td></tr>
 <tr><td>mv 'a, 'b</td><td>Move or rename a file or a tree</td></tr>
+<tr><td>rm 'path</td><td>Remove a file or a tree, for good</td></tr>
 </tbody>
 </table>
-<h3>Documents</h3>
+<h3>Packs</h3>
 <table>
 <thead>
 <tr><th>Command</th><th>What it does</th></tr>
 </thead>
 <tbody>
-<tr><td>edit 'path</td><td>Open a document in an editor</td></tr>
-<tr><td>view 'path</td><td>Open a text file in a viewer</td></tr>
-<tr><td>read 'path</td><td>Open a markoff document in a reader</td></tr>
+<tr><td>archive 'dir</td><td>The tree as dir.pack</td></tr>
+<tr><td>unarchive 'file</td><td>A pack back as its tree</td></tr>
+<tr><td>catalog 'file</td><td>What a pack holds</td></tr>
+</tbody>
+</table>
+<h3>Windows</h3>
+<p>Loom reads these lines itself, before the compiler.</p>
+<table>
+<thead>
+<tr><th>Command</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td>files</td><td>The listing</td></tr>
+<tr><td>edit 'file</td><td>A document in an editor</td></tr>
+<tr><td>view 'file</td><td>A text file to look at</td></tr>
+<tr><td>read 'file</td><td>A markoff document in a reader</td></tr>
+<tr><td>look 'file</td><td>A picture</td></tr>
+<tr><td>plot 'file</td><td>A drawing</td></tr>
+<tr><td>play 'file</td><td>Music</td></tr>
+<tr><td>journal</td><td>The system journal</td></tr>
 <tr><td>save</td><td>Write the last editor's document</td></tr>
 <tr><td>compile</td><td>Compile the last editor's document</td></tr>
-<tr><td>import 'path</td><td>Compile a module and bind its names</td></tr>
 </tbody>
 </table>
 <h3>The machine</h3>
@@ -178,6 +228,10 @@ function, called by its name.</p>
 <tr><th>Command</th><th>What it does</th></tr>
 </thead>
 <tbody>
+<tr><td>clear</td><td>Clear the console</td></tr>
+<tr><td>date</td><td>The date and the time</td></tr>
+<tr><td>modules</td><td>The modules loaded</td></tr>
+<tr><td>memory</td><td>What holds the memory</td></tr>
 <tr><td>help</td><td>List these commands</td></tr>
 <tr><td>help 'keys</td><td>The keys of every pane</td></tr>
 <tr><td>help 'aldos</td><td>The system and its commands</td></tr>
@@ -185,13 +239,29 @@ function, called by its name.</p>
 <tr><td>help 'riscv</td><td>The instruction set</td></tr>
 <tr><td>help 'almac</td><td>The almac language report</td></tr>
 <tr><td>help 'snippets</td><td>Almac by example</td></tr>
-<tr><td>memory</td><td>What the memory pool is doing</td></tr>
-<tr><td>services</td><td>List the running services</td></tr>
-<tr><td>stop 'name</td><td>Stop a service</td></tr>
-<tr><td>reset</td><td>Rebuild the image from rc.alm</td></tr>
+<tr><td>help 'markoff</td><td>The markoff format</td></tr>
+<tr><td>services</td><td>List the running programs</td></tr>
+<tr><td>stop 'name</td><td>Stop a program</td></tr>
+<tr><td>restart 'name</td><td>Stop a program and start it again</td></tr>
+<tr><td>reset</td><td>Start afresh, the prelude read again</td></tr>
 <tr><td>reboot</td><td>Start the machine again</td></tr>
 <tr><td>halt</td><td>Power the machine off</td></tr>
 </tbody>
 </table>
+<h3>Programs</h3>
+<p>A program is a module with a main function, kept under
+/a/programs, or under /b/programs for your own: run names it
+by its category and name, without the drive or the ending.</p>
+<pre>
+&gt; run 'games/snake
+&gt; run 'math/sieve
+</pre>
+<p>run looks in /b/programs first, then /a/programs, and starts
+main on a fiber of its own named after the program, so the
+prompt comes back at once; services lists it, stop asks it to
+leave. When main returns the program is unloaded, and with it
+every module it alone imported. A service is a program started
+when the machine comes up: what it says goes to the journal,
+where a program run from the prompt says it on the screen.</p>
 </body>
 </html>

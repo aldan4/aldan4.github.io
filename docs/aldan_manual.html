@@ -19,35 +19,21 @@ hexadecimal; counts, sizes and dimensions are decimal, but for
 the sizes in the memory map.</p>
 <h2 id="the-machine">The machine</h2>
 <ul>
-<li>One hart, RV64 with M, F, D, V, Zicsr, Zifencei, Zba, Zbb, Zbs and Sdtrig. Every instruction is 32 bits: there is no C extension. The instructions are listed in the riscv codex.</li>
-<li>No A extension: there is no LR/SC and no AMO. With one hart, masking interrupts is the only lock.</li>
+<li>One hart, RV64 with M, A, F, D, Zicsr, Zifencei, Zba and Zbb. Every instruction is 32 bits: there is no C extension. The instructions are listed in the riscv codex.</li>
+<li>The A extension is there for the locks of shared modules: LR/SC and AMO on words and doublewords. With one hart the ordering bits mean nothing, and an sc fails only when the reservation was dropped by a trap or by another sc.</li>
 <li>Machine mode only. There is no S or U mode, no paging and no PMP: one address space, all of it reachable.</li>
-<li>16 MB of RAM at 80000000, the first 128 KB of it the boot ROM. Little-endian.</li>
+<li>16 MB of RAM at 80000000, the first 256 KB of it the boot ROM. Little-endian.</li>
 <li>The devices: a timer (clint), an interrupt controller (plic), a serial line, a real-time clock, a power switch, five virtio transports (host directory, network, keyboard, sound, display) and an NVMe disk on a PCI bus.</li>
 <li>Every device does its work inside the store that asks for it: a virtio notify or an NVMe doorbell has finished when the store returns. Only what comes from outside — a key, a frame, the sound being played — arrives later.</li>
 </ul>
 <h2 id="the-processor">The processor</h2>
 <h3>Instructions</h3>
 <ul>
-<li>I, M, F, D in full. F and D are always on: mstatus.FS is not modelled.</li>
-<li>Zba, Zbb and Zbs in full.</li>
+<li>I, M, A, F, D in full. F and D are always on: mstatus.FS is not modelled.</li>
+<li>Zba and Zbb in full. No Zbs.</li>
 <li>fence and fence.i do nothing and are not needed: code written by a store or by DMA runs as written.</li>
-<li>V is a subset of RVV 1.0, with VLEN 256 (vlenb 32) and ELEN 64.</li>
+<li>There is no V: an OP-V word, a vector load or store and the vector CSRs are illegal instructions.</li>
 </ul>
-<table>
-<thead>
-<tr><th>V</th><th>What there is</th></tr>
-</thead>
-<tbody>
-<tr><td>vtype</td><td>SEW 8, 16, 32, 64; LMUL 1, 2, 4, 8. Fractional LMUL sets vill. vta and vma are ignored: tails and masked elements are left undisturbed</td></tr>
-<tr><td>Config</td><td>vsetvli, vsetivli, vsetvl</td></tr>
-<tr><td>Memory</td><td>Unit-stride, strided and indexed, EEW equal to SEW; vl1r.v and vs1r.v only. No vlm, no fault-only-first, no segments</td></tr>
-<tr><td>Integer</td><td>vadd, vsub, vrsub, vand, vor, vxor, vsll, vsrl, vsra, vmin(u), vmax(u), vmerge, vmv.v, vmseq..vmsgt, vsadd(u), vssub(u), vsmul, vssra, vaadd, vmul, vmulh(u, su), vmacc, vnmsac, vwmul(u, su), vwadd(u), vslideup, vslidedown, vslide1up, vslide1down</td></tr>
-<tr><td>Reduce, mask</td><td>vredsum, vredmax(u), vredmin(u), vcpop.m, vfirst.m, the eight mask logicals, vmv.x.s, vmv.s.x</td></tr>
-<tr><td>Float</td><td>SEW 32 and 64: vfadd, vfsub, vfmul, vfdiv, vfmin, vfmax, vfsgnj(n), vfmacc, vfsqrt, vfcvt, vfmv, vfredusum</td></tr>
-<tr><td>Missing</td><td>Illegal instruction: vdiv(u), vrem(u), vrgather, vcompress, vid, viota, vzext, vsext, vmv&lt;n&gt;r.v; narrowing, and widening but vwmul and vwadd; vmadd, vnmsub, vaaddu, vasub(u), vadc, vsbc, vmadc, vmsbc; vredand, vredor, vredxor, vmsbf, vmsif, vmsof; vfrsub, vfrdiv, vfsgnjx, vmfeq and the other float compares, vfclass, vfmsac and the other fused forms but vfmacc, vfredosum, vfredmax, vfredmin</td></tr>
-</tbody>
-</table>
 <h3>Registers</h3>
 <p>The CSRs that work:</p>
 <table>
@@ -68,20 +54,19 @@ the sizes in the memory map.</p>
 <tr><td>time</td><td>C01</td><td>The clint's mtime, 10 MHz</td></tr>
 <tr><td>instret</td><td>C02</td><td>Instructions retired</td></tr>
 <tr><td>fflags, frm, fcsr</td><td>1, 2, 3</td><td>The float state</td></tr>
-<tr><td>vstart, vxsat, vxrm, vcsr</td><td>8, 9, A, F</td><td>The vector state</td></tr>
-<tr><td>vl, vtype, vlenb</td><td>C20, C21, C22</td><td>Read only</td></tr>
-<tr><td>tselect, tdata1-3, tinfo, tcontrol</td><td>7A0 to 7A5</td><td>Sdtrig: 8 triggers, mcontrol6 (execute, exact address) and icount</td></tr>
 </tbody>
 </table>
 <p>Any other CSR number is accepted without a trap and lands in a
 128-entry array indexed by its low seven bits, so unrelated
 CSRs alias each other: cycle (C00) reads mstatus, and a write
 to satp (180), sstatus (100) or mcycle (B00) overwrites
-mstatus. Keep to the table.</p>
+mstatus. Keep to the table. The debug trigger CSRs, 7A0 to
+7A5, are the exception: there are no triggers, and touching
+one is an illegal instruction.</p>
 <h3>Traps</h3>
 <ul>
 <li>Entry: mepc = pc, mcause, mtval, MPIE = MIE, MIE = 0, pc = mtvec. mret: MIE = MPIE, pc = mepc, then any pending enabled interrupt is taken at once.</li>
-<li>The causes raised are 2 (illegal instruction, mtval the word), 3 (ebreak or a trigger, mtval the pc) and B (ecall). Misaligned and unmapped accesses never trap.</li>
+<li>The causes raised are 2 (illegal instruction, mtval the word), 3 (ebreak, mtval the pc) and B (ecall). Misaligned and unmapped accesses never trap.</li>
 <li>The interrupts are 8000000000000003 (software), ...07 (timer) and ...0B (external), taken in the order external, software, timer.</li>
 <li>Interrupts are sampled only at certain points: every 8192 instructions, at wfi, at mret, and on a write to mstatus or mie. Expect up to 8192 instructions of latency.</li>
 <li>wfi stalls the hart until mip and mie have a bit in common, whether or not mstatus.MIE is set, and the host idles while it waits.</li>
@@ -322,7 +307,8 @@ Frames are Ethernet without the checksum, up to 1514 bytes.</p>
 <ul>
 <li>The guest is 10.0.2.15, the host 10.0.2.2 (MAC 52:55:0A:00:02:02). Only ARP requests for 10.0.2.2 are answered.</li>
 <li>UDP only, unfragmented. Datagrams to 10.0.2.2 reach the host's 127.0.0.1; to any address outside 10.0.2.x they go out to it through a host socket.</li>
-<li>No TCP, ICMP, DHCP or DNS of its own.</li>
+<li>DHCP as qemu's: a discover or request to UDP port 67 is answered by 10.0.2.2 with 10.0.2.15, mask 255.255.255.0, gateway 10.0.2.2, for a day, broadcast to 255.255.255.255. The firmware names that plan anyway, so only a client that asks sees it.</li>
+<li>No TCP, ICMP or DNS of its own.</li>
 </ul>
 <h3>Host directory</h3>
 <p>virtio-9p over the directory aldan in the host user's home.

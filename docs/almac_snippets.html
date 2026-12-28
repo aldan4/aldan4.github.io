@@ -19,7 +19,7 @@ in the almac language report [1].</p>
 <h2 id="1-basics">1. Basics</h2>
 <p>Say hello.</p>
 <pre>
-import 'core/devices/tty
+import 'core/tty
 
 hello fn () {
   tty.say &quot;hello, aldan&quot;;
@@ -33,13 +33,13 @@ square fn (x int) -&gt; int {
 </pre>
 <p>Name a constant. A name and a value make one; no keyword.</p>
 <pre>
-import 'core/devices/tty
+import 'core/tty, 'core/text
 
 limit = 100
 greeting = &quot;hi&quot;
 
 show fn () {
-  tty.say greeting, &quot; &quot;, limit;
+  tty.say &quot;{greeting} {limit}&quot;;
 }
 </pre>
 <p>Use locals. They follow the signature and start at zero.</p>
@@ -71,7 +71,7 @@ larger fn (a int, b int) -&gt; int
 </pre>
 <p>Count with a for loop.</p>
 <pre>
-import 'core/devices/tty
+import 'core/tty
 
 count fn (n int)
   var i int {
@@ -108,66 +108,69 @@ ratio fn (part int, whole int) -&gt; double {
   (part as double) / (whole as double);
 }
 </pre>
-<p>Return two results through var parameters.</p>
+<p>Return two results through to parameters.</p>
 <pre>
-divide fn (a int, b int, var q int, var r int) {
+divide fn (a int, b int, to q int, to r int) {
   q = a / b;
   r = a mod b;
 }
 
 use fn ()
   var q int, r int {
-  divide 17, 5, var q, var r;
+  divide 17, 5, to q, to r;
 }
 </pre>
 <h2 id="2-text">2. Text</h2>
-<p>Print mixed values on one line.</p>
+<p>Print mixed values on one line: {expr} in a string puts the
+value there (core/text writes it), &quot;&quot; a quote, {{ and }} braces.</p>
 <pre>
-import 'core/devices/tty
+import 'core/tty, 'core/text
 
 report fn (name string, score int, ok bool) {
-  tty.say name, &quot;: &quot;, score, &quot; ok=&quot;, ok;
+  tty.say &quot;{name}: {score} ok={ok}&quot;;
 }
 </pre>
 <p>Print without a line break.</p>
 <pre>
-import 'core/devices/tty
+import 'core/tty, 'core/text
 
 progress fn (done int, total int) {
-  tty.sayin done, &quot;/&quot;, total, &quot; &quot;;
+  tty.sayin &quot;{done}/{total} &quot;;
 }
 </pre>
-<p>Format values into a buffer.</p>
+<p>Keep formatted text: an interpolation lives in the frame, so
+copy it out to hold it longer.</p>
 <pre>
-import 'core/base/text, 'core/base/bytes
+import 'core/text, 'core/bytes
 
-label fn (var buffer [32]byte, n int) -&gt; string
-  ! bytes.fault {
-  text.format var buffer, &quot;item #&quot;, n;
+label fn (to buffer [32]byte, n int) -&gt; int
+  var rest string {
+  rest = bytes.copy &quot;item #{n}&quot;, to buffer;
+  32 - (length rest);
 }
 </pre>
 <p>Parse a number.</p>
 <pre>
-import 'core/base/signed, 'core/base/boolean, 'core/base/bytes
+import 'core/signed, 'core/contract, 'core/bytes
 
 number fn (s string) -&gt; int
-  ! boolean.fault | bytes.fault {
+  ! contract | bytes {
   signed.parse s;
 }
 </pre>
 <p>Parse with a fallback instead of a failure.</p>
 <pre>
-import 'core/base/signed, 'core/base/boolean, 'core/base/bytes
+import 'core/signed, 'core/contract, 'core/bytes
 
 number_or fn (s string, fallback int) -&gt; int {
   return signed.parse s;
-on boolean.fault | bytes.fault:
+on contract | bytes:
   return fallback;
 }
 </pre>
 <p>Compare strings.</p>
 <pre>
-import 'core/base/bytes
+import 'core/bytes
 
 is_yes fn (answer string) -&gt; bool {
   bytes.equal answer, &quot;yes&quot;;
@@ -175,7 +178,7 @@ is_yes fn (answer string) -&gt; bool {
 </pre>
 <p>Find a byte in a string.</p>
 <pre>
-import 'core/base/bytes
+import 'core/bytes
 
 has_dot fn (name string) -&gt; bool {
   (bytes.find name, '.') &gt;= 0;
@@ -203,7 +206,7 @@ first_word fn (s string) -&gt; const string
 </pre>
 <p>Upper-case a string in place.</p>
 <pre>
-shout fn (var s string)
+shout fn (to s string)
   var i int {
   for i &lt; (length s); i += 1 {
     if and (s[i] &gt;= 'a'), (s[i] &lt;= 'z') {
@@ -212,20 +215,10 @@ shout fn (var s string)
   }
 }
 </pre>
-<p>Read a line from the operator.</p>
-<pre>
-import 'core/devices/tty
-
-greet fn ()
-  var buffer [64]byte, name string {
-  name = tty.ask &quot;name? &quot;, var buffer;
-  tty.say &quot;hello, &quot;, name;
-}
-</pre>
 <h2 id="3-numbers">3. Numbers</h2>
 <p>Clamp a value.</p>
 <pre>
-import 'core/base/signed
+import 'core/signed
 
 clamp fn (x int, lo int, hi int) -&gt; int {
   signed.max lo, (signed.min x, hi);
@@ -233,7 +226,7 @@ clamp fn (x int, lo int, hi int) -&gt; int {
 </pre>
 <p>Compute a distance.</p>
 <pre>
-import 'core/base/float
+import 'core/float
 
 distance fn (x double, y double) -&gt; double {
   float.sqrt ((x * x) + (y * y));
@@ -241,7 +234,7 @@ distance fn (x double, y double) -&gt; double {
 </pre>
 <p>Round a real to an integer.</p>
 <pre>
-import 'core/base/signed
+import 'core/signed
 
 percent fn (part double) -&gt; int {
   signed.round (part * 100.0);
@@ -249,22 +242,22 @@ percent fn (part double) -&gt; int {
 </pre>
 <p>Format a real.</p>
 <pre>
-import 'core/base/float, 'core/base/bytes
+import 'core/float, 'core/bytes
 
-show fn (var buffer [32]byte, x double) -&gt; string
-  ! bytes.fault {
-  float.format var buffer, x;
+show fn (to buffer [32]byte, x double) -&gt; string
+  ! bytes {
+  float.format to buffer, x;
 }
 </pre>
 <p>Roll a die.</p>
 <pre>
-import 'core/base/random, 'core/system/clock, 'core/base/boolean
+import system 'core/random, 'core/clock, 'core/contract
 
 roll fn () -&gt; int
-  ! boolean.fault
+  ! contract
   var r random.state {
-  random.seed var r, ((clock.now) as int);
-  random.range var r, 1, 6;
+  random.seed to r, ((clock.now) as int);
+  random.range to r, 1, 6;
 }
 </pre>
 <h2 id="4-arrays-and-slices">4. Arrays and slices</h2>
@@ -324,7 +317,7 @@ largest fn (xs []int) -&gt; int
 </pre>
 <p>Reverse an array in place.</p>
 <pre>
-reverse fn (var xs []int)
+reverse fn (to xs []int)
   var i int, j int, t int {
   j = (length xs) - 1;
   for i &lt; j; i += 1 {
@@ -337,11 +330,11 @@ reverse fn (var xs []int)
 </pre>
 <p>Copy and clear bytes.</p>
 <pre>
-import 'core/base/bytes
+import 'core/bytes
 
-backup fn (src string, var dst [64]byte) {
-  bytes.clear var dst;
-  bytes.copy src, var dst;
+backup fn (src string, to dst [64]byte) {
+  bytes.clear to dst;
+  bytes.copy src, to dst;
 }
 </pre>
 <p>Take any number of arguments.</p>
@@ -373,11 +366,11 @@ manhattan fn (a point, b point) -&gt; int
   dx + dy;
 }
 </pre>
-<p>Change a record through a var parameter.</p>
+<p>Change a record through a to parameter.</p>
 <pre>
 point record { x int, y int }
 
-move_by fn (var p point, dx int, dy int) {
+move_by fn (to p point, dx int, dy int) {
   p.x += dx;
   p.y += dy;
 }
@@ -424,7 +417,7 @@ area fn (s shape) -&gt; double {
   0.0;
 }
 </pre>
-<p>Build a union value through its subtype.</p>
+<p>Build a union value whole, by its variant.</p>
 <pre>
 shape union circle { r double }
   | rect { w double, h double }
@@ -435,15 +428,27 @@ area fn (s shape) -&gt; double {
 }
 
 unit_square fn () -&gt; double
-  var r shape.rect {
-  r.w = 1.0;
-  r.h = 1.0;
+  var r shape {
+  r = shape.rect {w: 1.0, h: 1.0};
   area r;
+}
+</pre>
+<p>An optional enum: none at zero, a when that covers it.</p>
+<pre>
+light enum red | amber | green
+
+say fn (l light|none) -&gt; int {
+  when l {
+  * none: 0;
+  * light.red: 1;
+  * light.amber: 2;
+  * light.green: 3;
+  }
 }
 </pre>
 <p>Give a number its own type.</p>
 <pre>
-meters from int
+meters sealed int
 meters.mile = 1609
 
 walk fn (steps int) -&gt; meters {
@@ -451,40 +456,41 @@ walk fn (steps int) -&gt; meters {
 }
 </pre>
 <h2 id="6-failures">6. Failures</h2>
-<p>Declare a failure and raise one of its kinds.</p>
+<p>Declare the module's fault and raise one of its kinds. A fault
+goes by its module's name: this is text.alm.</p>
 <pre>
-fault failure { empty, too_long }
+fault { empty, too_long }
 
 check fn (s string)
-  ! fault {
-  if (length s) == 0 { raise fault.empty; }
-  if (length s) &gt; 64 { raise fault.too_long; }
+  ! text {
+  if (length s) == 0 { raise text.empty; }
+  if (length s) &gt; 64 { raise text.too_long; }
 }
 </pre>
 <p>Handle a kind, let the rest propagate.</p>
 <pre>
-fault failure { empty, too_long }
+fault { empty, too_long }
 
 check fn (s string)
-  ! fault ...
+  ! text ...
 
 size_of fn (s string) -&gt; int
-  ! fault {
+  ! text {
   check s;
   return length s;
-on fault.empty:
+on text.empty:
   return 0;
 }
 
 check fn (s string)
-  ! fault {
-  if (length s) == 0 { raise fault.empty; }
-  if (length s) &gt; 64 { raise fault.too_long; }
+  ! text {
+  if (length s) == 0 { raise text.empty; }
+  if (length s) &gt; 64 { raise text.too_long; }
 }
 </pre>
 <p>Catch anything with the unnamed handler.</p>
 <pre>
-import 'core/devices/tty
+import 'core/tty
 
 safely fn (work fn () ! ...) {
   work;
@@ -494,18 +500,17 @@ on ...:
 </pre>
 <p>Name the failure that was caught.</p>
 <pre>
-import 'core/devices/tty
+import 'core/tty, 'core/text
 
 explain fn (work fn () ! ...) {
   work;
 on ... with f:
-  tty.say &quot;failed: &quot;, (mirror.fault_name_of f), &quot;.&quot;,
-    (mirror.fault_kind_of f);
+  tty.say &quot;failed: {mirror.fault_name_of f}.{mirror.fault_kind_of f}&quot;;
 }
 </pre>
 <p>Clean up on every exit with defer.</p>
 <pre>
-import 'core/devices/tty
+import 'core/tty
 
 framed fn (work fn () ! ...)
   ! ... {
@@ -519,7 +524,7 @@ framed fn (work fn () ! ...)
 node record { next ^node|none, value int }
 
 first_value fn (head ^node|none) -&gt; int {
-  guard head | return -1;
+  guard head ^node | return -1;
   head^.value;
 }
 </pre>
@@ -558,7 +563,7 @@ merge fn (a dword, b dword) -&gt; dword {
 </pre>
 <p>Shift, xor and count bits.</p>
 <pre>
-import 'core/base/bit
+import 'core/bit
 
 parity fn (v dword) -&gt; bool {
   ((bit.ones v) mod 2) == 1;
@@ -571,12 +576,12 @@ mix fn (a dword, b dword) -&gt; dword {
 <h2 id="8-memory">8. Memory</h2>
 <p>Claim and release a heap block.</p>
 <pre>
-import 'core/system/heap
+import system 'core/heap
 
 grid [64]int
 
 scratch fn ()
-  ! heap.fault
+  ! heap
   var g ^grid {
   g = heap.claim grid;
   defer heap.release from g;
@@ -585,12 +590,12 @@ scratch fn ()
 </pre>
 <p>Push onto a linked list.</p>
 <pre>
-import 'core/system/heap
+import system 'core/heap
 
 node record { next ^node|none, value int }
 
 push fn (from head ^node|none, v int) -&gt; ^node
-  ! heap.fault
+  ! heap
   var n ^node {
   n = heap.claim node;
   n^.next = head;
@@ -614,31 +619,34 @@ sum fn (head ^node|none) -&gt; int
 <pre>
 cell record { hits int, misses int }
 
-record_hit fn (var cells [16]cell, i int) {
+record_hit fn (to cells [16]cell, i int) {
   with c = cells[i];
   c.hits += 1;
 }
 </pre>
-<p>Read memory through a raw address.</p>
+<p>Read memory through a raw address: a system module's
+licence, so the header comes first.</p>
 <pre>
-import 'core/base/octet
+system
+
+import system 'aldos/kore
 
 first_byte fn (at int) -&gt; byte {
-  octet.peek (at as address);
+  kore.peek (at as pointer);
 }
 </pre>
 <h2 id="9-collections">9. Collections</h2>
 <p>Grow an array of numbers.</p>
 <pre>
-import 'core/collections/array, 'core/system/heap
+import system 'core/array, system 'core/heap
 
-evens fn (var a array.ty)
-  ! heap.fault
+evens fn (to a array.ty)
+  ! heap
   var i int, cell [1]int {
-  array.create var a, 64;
+  array.create to a, 64;
   for i &lt; 10; i += 1 {
     cell[0] = i * 2;
-    array.append var a, (cell as []byte);
+    array.append to a, (cell as []byte);
   }
 }
 
@@ -650,8 +658,8 @@ at fn (a array.ty, i int) -&gt; int
 </pre>
 <p>Map keys to values with a hash table.</p>
 <pre>
-import 'core/collections/table, 'core/system/heap,
-  'core/base/boolean
+import system 'mantle/table, system 'core/heap,
+  'core/contract
 
 key record { id int }
 value record { score int }
@@ -664,26 +672,26 @@ score fn (t table.ty, id int) -&gt; int
   found as int;
 }
 
-remember fn (var t table.ty, id int, score int)
-  ! heap.fault | boolean.fault
+remember fn (to t table.ty, id int, score int)
+  ! heap | contract
   var k key, v value {
   k.id = id;
   v.score = score;
-  table.put var t, (k as []byte), (v as []byte);
+  table.put to t, (k as []byte), (v as []byte);
 }
 </pre>
 <p>Mark seen items in a bitset.</p>
 <pre>
-import 'core/collections/bitset, 'core/system/heap
+import system 'mantle/bitset, system 'core/heap
 
 dedup fn (xs []int) -&gt; int
-  ! heap.fault
+  ! heap
   var seen bitset.ty, i int, n int {
   bitset.create into seen, 1024;
   defer bitset.dispose from seen;
   for i &lt; (length xs); i += 1 {
     if not (bitset.test seen, xs[i]) {
-      bitset.set var seen, xs[i];
+      bitset.set to seen, xs[i];
       n += 1;
     }
   }
@@ -693,7 +701,7 @@ dedup fn (xs []int) -&gt; int
 <h2 id="10-files-and-directories">10. Files and directories</h2>
 <p>Check that a file exists.</p>
 <pre>
-import 'core/storage/file
+import system 'core/file
 
 has_config fn () -&gt; bool {
   file.is_exist &quot;config.dano&quot;;
@@ -701,25 +709,25 @@ has_config fn () -&gt; bool {
 </pre>
 <p>Print a file.</p>
 <pre>
-import 'core/storage/file, 'core/devices/tty
+import system 'core/file, 'core/tty
 
 cat fn (path string)
-  ! file.fault
+  ! file
   var buffer [512]byte, view []byte, final f file.id {
   f = file.open path;
   defer file.close from f;
-  view = file.read f, var buffer;
+  view = file.read f, to buffer;
   for (length view) &gt; 0; view = file.read f,
-    var buffer {
+    to buffer {
     tty.sayin view;
   }
 }
 </pre>
 <p>Write a new file.</p>
 <pre>
-import 'core/storage/file
+import system 'core/file
 
-save fn (path string, data string) ! file.fault
+save fn (path string, data string) ! file
   var f file.id {
   f = file.create path;
   defer file.close from f;
@@ -728,10 +736,10 @@ save fn (path string, data string) ! file.fault
 </pre>
 <p>Append a line to a log.</p>
 <pre>
-import 'core/storage/file
+import system 'core/file
 
 log fn (line string)
-  ! file.fault
+  ! file
   var newline [1]byte
   final f file.id {
   f = if file.is_exist 'log.txt {
@@ -747,33 +755,33 @@ log fn (line string)
 </pre>
 <p>List a directory.</p>
 <pre>
-import 'core/storage/directory, 'core/storage/file, 'core/devices/tty
+import system 'core/directory, system 'core/file, 'core/tty
 
-ls fn (path string) ! file.fault
+ls fn (path string) ! file
   var e directory.entry, more bool
   final h directory.id {
   h = directory.open path;
   defer directory.close from h;
-  more = directory.next h, var e;
-  for more; more = directory.next h, var e {
+  more = directory.next h, to e;
+  for more; more = directory.next h, to e {
     tty.say e.name[0:e.length];
   }
 }
 </pre>
 <p>Build a path.</p>
 <pre>
-import 'core/storage/path, 'core/devices/tty
+import 'core/path, 'core/tty
 
 show_join fn (dir string, name string)
   var buffer [256]byte, n int {
-  n = path.join var buffer, dir, name;
+  n = path.join to buffer, dir, name;
   tty.say buffer[0:n];
 }
 </pre>
 <h2 id="11-time">11. Time</h2>
 <p>Measure elapsed time.</p>
 <pre>
-import 'core/system/clock, 'core/devices/tty
+import 'core/clock, 'core/tty
 
 timed fn (work fn ())
   var t clock.tick {
@@ -784,27 +792,27 @@ timed fn (work fn ())
 </pre>
 <p>Print the date and time.</p>
 <pre>
-import 'core/system/time, 'core/devices/tty, 'core/base/bytes
+import 'core/time, 'core/tty, 'core/bytes
 
 now fn ()
-  ! bytes.fault
+  ! bytes
   var buffer [64]byte {
-  tty.say (time.format var buffer, time.now);
+  tty.say (time.format to buffer, time.now);
 }
 </pre>
 <p>Read the calendar fields.</p>
 <pre>
-import 'core/system/time
+import 'core/time
 
 year fn () -&gt; int
   var cal time.calendar {
-  time.decompose time.now, var cal;
+  time.decompose time.now, to cal;
   cal.year;
 }
 </pre>
 <p>Pause and let other tasks run.</p>
 <pre>
-import 'core/system/task
+import 'aldos/task
 
 wait_a_second fn () {
   task.sleep 1000;
@@ -813,24 +821,24 @@ wait_a_second fn () {
 <h2 id="12-screen-and-keys">12. Screen and keys</h2>
 <p>Draw a box and wait for esc.</p>
 <pre>
-import 'core/devices/screen, 'core/system/event, 'core/system/heap,
-  'core/base/boolean
+import system 'aldos/devices/screen, 'aldos/event, system 'core/heap,
+  'core/contract
 
 show fn ()
-  ! heap.fault | boolean.fault
+  ! heap | contract
   var pump event.pump, k screen.key,
   final sf ^screen.surface {
   sf = heap.claim screen.surface;
   defer heap.release from sf;
   screen.snapshot;
   defer screen.restore;
-  screen.clear var sf^;
-  screen.frame var sf^, 10, 5, 30, 8;
-  screen.print var sf^, 12, 7, &quot;press esc&quot;;
+  screen.clear to sf^;
+  screen.frame to sf^, 10, 5, 30, 8;
+  screen.print to sf^, 12, 7, &quot;press esc&quot;;
   screen.blit sf^, screen.normal;
-  event.keys var pump;
+  event.keys to pump;
   for {
-    if (event.next var pump, var k) == event.kind.key {
+    if (event.next to pump, to k) == event.kind.key {
       if k.code == screen.key_esc { break; }
     }
   }
@@ -838,7 +846,7 @@ show fn ()
 </pre>
 <p>Dispatch on key chords.</p>
 <pre>
-import 'core/devices/screen
+import system 'aldos/devices/screen
 
 quit = screen.ctrl_q
 save = screen.ctrl_s
@@ -856,10 +864,10 @@ act fn (k screen.key) -&gt; int
 <h2 id="13-network">13. Network</h2>
 <p>Send a datagram.</p>
 <pre>
-import 'core/net/socket, 'core/net/ipv4, 'core/base/bytes
+import system 'core/socket, 'core/ipv4, 'core/bytes
 
 ping fn (port int)
-  ! socket.fault | bytes.fault
+  ! socket | bytes
   var host int
   final s socket.id {
   host = ipv4.parse '10.0.2.2;
@@ -870,15 +878,15 @@ ping fn (port int)
 </pre>
 <p>Receive a datagram.</p>
 <pre>
-import 'core/net/socket, 'core/devices/tty
+import system 'core/socket, 'core/tty
 
 listen fn (port int)
-  ! socket.fault
+  ! socket
   var buffer [512]byte, n int, from_ep int,
   final s socket.id {
   s = socket.open port;
   defer socket.close from s;
-  n = socket.receive s, var buffer, var from_ep;
+  n = socket.receive s, to buffer, to from_ep;
   tty.say &quot;got &quot;, n, &quot; bytes from port &quot;,
     (socket.port_of from_ep);
 }
@@ -886,7 +894,7 @@ listen fn (port int)
 <h2 id="14-hashing-and-crypto">14. Hashing and crypto</h2>
 <p>Hash bytes.</p>
 <pre>
-import 'core/crypto/rapidhash
+import 'mantle/rapidhash
 
 fingerprint fn (data string) -&gt; dword {
   rapidhash.of data;
@@ -894,17 +902,17 @@ fingerprint fn (data string) -&gt; dword {
 </pre>
 <p>Take a cryptographic digest.</p>
 <pre>
-import 'core/crypto/ascon, 'core/base/boolean
+import 'mantle/ascon, 'core/contract
 
-digest fn (data string, var out [32]byte)
-  ! boolean.fault {
-  ascon.hash data, var out;
+digest fn (data string, to out [32]byte)
+  ! contract {
+  ascon.hash data, to out;
 }
 </pre>
 <h2 id="15-services-and-tests">15. Services and tests</h2>
 <p>Run a periodic background service.</p>
 <pre>
-import 'core/system/service, 'core/system/heap, 'core/devices/tty
+import system 'aldos/program, 'core/tty
 
 beat fn () {
   tty.say &quot;tick&quot;;
@@ -913,16 +921,16 @@ beat fn () {
 halt fn () {}
 
 start fn ()
-  ! service.fault | heap.fault {
-  service.periodic &quot;beat&quot;, fn beat, 1000, fn halt;
+  ! program {
+  program.periodic &quot;beat&quot;, fn beat, 1000, fn halt;
 }
 </pre>
 <p>Write a spec for a module.</p>
 <pre>
-import 'core/tools/spec
+import 'core/contract
 
 verify fn ()
-  ! spec.fault
+  ! contract
 
 ...
 
@@ -931,9 +939,61 @@ square fn (x int) -&gt; int {
 }
 
 verify fn ()
-  ! spec.fault {
-  spec.expect ((square 3) == 9);
-  spec.expect ((square -2) == 4);
+  ! contract {
+  ensure (square 3) == 9;
+  ensure (square -2) == 4;
+}
+</pre>
+<p>A system module: its interface may hand out raw addresses.</p>
+<pre>
+system
+
+import system 'aldos/kore
+
+-- the byte at a raw address
+peek fn (at pointer) -&gt; byte
+
+...
+
+peek fn (at pointer) -&gt; byte {
+  kore.peek at;
+}
+</pre>
+<p>A safe module over a system one: the prefix marks the
+import, and nothing raw is named.</p>
+<pre>
+import system 'aldos/kore
+
+-- the first byte of a heap block, given as a pointer
+first fn (p ^int) -&gt; byte
+
+...
+
+first fn (p ^int) -&gt; byte {
+  kore.peek p;
+}
+</pre>
+<p>A task: an instance answers one request at a time, its
+locals kept from one request to the next (report 8.8).</p>
+<pre>
+import system 'aldos/scheduler, system 'aldos/heapmgr, system 'core/tty,
+  'core/text
+
+-- one line at a time, numbered: the count a static of the
+-- instance, kept between requests
+logger task (line string) + tty
+  var n int {
+  n += 1;
+  tty.say &quot;{n}: {line}&quot;;
+}
+
+main fn () + scheduler + heapmgr + tty
+  var log logger {
+  log = scheduler.spawn logger;
+  defer scheduler.kill logger, from log;
+  if log == none { return none; }
+  await log &quot;started&quot;;
+  await log &quot;done&quot;;
 }
 </pre>
 </body>

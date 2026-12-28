@@ -18,45 +18,57 @@ own modules.</p>
 <ul>
 <li>Tokens are separated by blanks, line breaks, comments.</li>
 <li>Letters are a..z and _ only; hex digits are lowercase.</li>
-<li>Reserved words (31):</li>
+<li>Reserved words (32):</li>
 </ul>
 <pre>
-affine    as        asm       break     const
-continue  defer     else      enum      failure
-false     final     fn        for       from
+as        asm       assert    await     break
+const     continue  defer     else      ensure
+enum      final     fn        for       from
 guard     if        import    inline    into
-mod       none      on        raise     record
-return    true      union     var       when
-with
+mod       none      on        owned     raise
+record    return    to        union     var
+when      with
 </pre>
 <ul>
 <li>A reserved word where a name goes is an error of its own (reserved word).</li>
 <li>naked is contextual: a keyword only directly after asm.</li>
-<li>const only marks a view slice type (4.2). Constant and type declarations take no keyword (3, 4); type is an ordinary name. A failure's name comes before failure (7.9), a function's before fn (8).</li>
+<li>body is contextual: a keyword only at module scope of a module's private section, followed by { or var or final (9.1). Anywhere else it is an ordinary name.</li>
+<li>fault is contextual: a keyword only at module scope directly before { or as (7.9), whatever the word is bound to — a module named fault imported (core/fault) leaves the declaration as it is. Anywhere else it is an ordinary name. The declaration binds no name: the fault is the module's slot, as its imports are, and goes by its module's name (7.9).</li>
+<li>pure is contextual: a keyword only directly before fn (8.6).</li>
+<li>do is contextual: a keyword only as a parameter's type directly before ( (4.6), and as a call's argument opening a block (8.10). Anywhere else it is an ordinary name.</li>
+<li>task is contextual: a keyword only right after the name a declaration opens with, before ( (8.8). Anywhere else it is a name, a predefined one (4.1).</li>
+<li>shared is contextual: a keyword only as the header, alone or after system (8.9, 9.2), and in t shared task (8.5). Anywhere else it is an ordinary name.</li>
+<li>relaxed is contextual: a keyword only directly before ^ (4.4). Anywhere else it is an ordinary name.</li>
+<li>sealed is contextual: a keyword only right after the name a type declaration opens with (4). Anywhere else, a field or a variable named sealed included, it is an ordinary name.</li>
+<li>system is contextual: a keyword only as the first word of a module (its header) and before an import item (9.2). Anywhere else at module scope it is an error; at the prompt it is an ordinary name.</li>
+<li>const only marks a view slice type (4.2). Constant and type declarations take no keyword (3, 4); type is a predefined name (4.1), free to rebind. A function's name comes before fn (8).</li>
 <li>... is lexed greedily, distinct from the selector . .</li>
-<li>! alone opens a failure clause (4.6); != is one token.</li>
+<li>! alone opens a fault clause (4.6), or directly after defer marks it a defer! (7.8); != is one token.</li>
 <li>A minus followed by a digit starts a negative literal, followed by another minus a comment, followed by &gt; the arrow before a result type (4.6), otherwise it is subtraction or negation: write x - 5, not x-5.</li>
 <li>integer and hex literals both have type integer; the notation carries no type.</li>
 <li>'x' is a byte character. 'xy (no closing apostrophe) is a short-string, ending at whitespace or at a closer (comma, ), ], }). The bytes ' &quot; ` ( [ { inside it are errors. The byte after the content decides: 'x' vs 'xy.</li>
-<li>&quot;...&quot; strings have no escapes and cannot hold &quot;. A nonempty literal is const string (a view); &quot;&quot; is string (writable, can birth a slice).</li>
+<li>&quot;...&quot; strings: &quot;&quot; in one stands for a &quot; byte, {{ and }} for a { and a }; a } alone is an error. A literal with no {expr} in it, &quot;&quot; too, is const string (a view), its bytes the module's data.</li>
+<li>{expr} in a &quot;...&quot; string interpolates: &quot;gen: {n} pop: {p}&quot; is a string made where it is evaluated, a const string viewing a buffer of the frame (4.2: never returned, never stored outside the frame), each its own buffer. Its pieces — a run of text, an expression's value (no &quot; and no { in the expression) — are written in turn by the writers of the import named text (core/text): a piece goes to the first function text exports whose second parameter it fits as an argument, the first a cursor. In core/text they are put (a string), put_int (int, a narrow bit type, an index), put_real, put_bool and put_bits (dword); a value none takes is a type mismatch. The module imports text, the interpolation using it, and the name text there is the import's (a local named text hides it: unknown name).</li>
+<li>The buffer is sized where the string is compiled: its text's bytes and each value's widest rendering by its writer (int 20, dword 18, double 28, bool 5, a string 64), 256 at most. What does not fit is cut where the buffer ends; the writers raise nothing. No interpolation in a constant (3) or an inline body (8.2), which has no frame.</li>
 <li>none converts only to optional pointers; it is also the return value of a no-result function.</li>
 </ul>
 <h2 id="2-declarations-and-scope">2. Declarations and scope</h2>
 <ul>
 <li>Declare before use. A function name binds at its signature, before its body, so a body may call itself; a callee must still be defined (or deferred with ...) above its caller, so two functions calling each other defer the lower one.</li>
-<li>Top-level names are module-wide; those before the module's ... separator are exported.</li>
+<li>Top-level names are module-wide; those before the module's ... separator are exported. A module binds each name once, imports included (duplicate symbol); a prototype and the definition it announces are one binding. Only the prompt rebinds (3).</li>
 <li>A function body opens a scope; a nested scope may redefine an outer name for the rest of the body. A compound { } opens no scope of its own for locals, but with/guard bindings last to the end of the enclosing compound.</li>
-<li>The built-in names (4.1, 6.2: the primitive types, integer, length, ram_base, and, or, not) are reserved: no function, variable, constant, type, failure, parameter, local or with binding takes one (reserved name). A record field may.</li>
+<li>What is declared is used: a local (a var or final clause, a module body's too) never named in its body is an error (unused local), and so, in a module, are a private function, variable or constant never named in it, and an import never named (unused import). Any mention is a use — a read, an assignment, a to or into argument, fn d, an asm operand — except a function's mention of itself. Reported at the declaration. Interface names, parameters and the prompt's own names are not asked about.</li>
+<li>The built-in names (4.1, 6.2: the primitive types, integer, true, false, length, and, or, not) are reserved: no function, variable, constant, type, parameter, local or with binding takes one (reserved name). A record field may.</li>
 </ul>
 <h2 id="3-constants">3. Constants</h2>
 <ul>
 <li>n = constexpr, with no keyword; folded at the declaration. So are a record-constant field, an array-constant element and an array size. At module scope no statement can stand, so a name opening a declaration always opens a constant.</li>
 <li>At the prompt n = v assigns when n is a variable and defines a constant otherwise, replacing any other binding of n. t.n = v defines a scoped constant when t is a type; through a variable or a module it assigns.</li>
 <li>There is no type slot. A scalar constant takes its value's type; x as t writes one, converting as 6.6 does. An aggregate literal that cannot say its type takes it as a prefix (3.1, 3.2).</li>
-<li>constexpr: an expression (6.1) over constants — integer, fp, bool, character literals; named constants (n, m.n, t.n); enum variants; ram_base; a type name (its size in bytes, int) — with + - * / mod, unary -, ( ), x as t between scalar types, and the forms and, or, not. No relation, call or other operator. A string, slice or record constant is an operand alone.</li>
-<li>Computed as at run time (6.1-6.3, 6.6): an untyped operand adopts a typed one's type, two typed operands must match, each operation wraps to its type, / and mod signed on int, unsigned on bit types, x / 0 = -1, x mod 0 = x. An expression of untyped operands only stays untyped: it adopts the type it meets later.</li>
+<li>constexpr: an expression (6.1) over constants — integer, fp, bool, character literals; named constants (n, m.n, t.n); enum variants; a type name (its size in bytes, int) — with + - * / mod, unary -, ( ), x as t between scalar types, and the forms and, or, not. No relation, call or other operator. A string, slice or record constant is an operand alone.</li>
+<li>Computed as at run time (6.1-6.3, 6.6): an untyped operand adopts a typed one's type, two typed operands meet as 6.1 says, each operation wraps to its type, / and mod signed on int, unsigned on bit types, x / 0 = -1, x mod 0 = x. An expression of untyped operands only stays untyped: it adopts the type it meets later.</li>
 <li>A named constant brings its value and type.</li>
-<li>A type given to a value — a prefix's element, a record field, a scoped constant's type — must admit it; an untyped integer fits any integer type, but an out-of-range value (300 in byte, -1 in word) is rejected, never truncated.</li>
+<li>A type given to a value — a prefix's element, a record field, a scoped constant's type — must admit it; an untyped integer fits any integer type (a distinct one in its own module, 4), but an out-of-range value (300 in byte, -1 in word) is rejected, never truncated.</li>
 <li>fn d (address of function d) and an in-place record have no type of their own: only as a record-constant field or an element of an array constant with a prefix slice type. d must already have its final address (imported module, or earlier prompt unit); a function of the current module or an inline one is rejected. fn d alone is not a constant.</li>
 </ul>
 <h3>3.1 Array constants</h3>
@@ -66,33 +78,47 @@ with
 <li>Element type: the prefix's element type, else the first element's (untyped integer -&gt; int). Every element must fit. So []byte [27, 91] is a byte table, [27, 91] an int one.</li>
 <li>Elements: scalar constants (a constexpr of bool, integer, fp, char, enum variant or names for them), slice constants (a string in place, or a named string/array constant), record constants (in place or named), and fn d. A record in place and fn d need the prefix: []point [{x: 1}].</li>
 <li>Rejected: empty list, none, nested list [[1]], arrays. Tables of tables are spelled by naming: [a, b].</li>
-<li>Read-only place: index and sub-slice only; no writes, no var/into argument, assignable only to const []t.</li>
+<li>Read-only place: index and sub-slice only; no writes, no to/into argument, assignable only to const []t.</li>
 </ul>
 <h3>3.2 Record constants</h3>
 <ul>
 <li>c = rec {f: v, ...}: the type as a prefix (t, m.t), then the record literal of 7.1 with constant values. Left out is zero; a slice field is given. A record literal without a prefix has no type and is rejected.</li>
-<li>Field values: scalar (a constexpr), enum variant, none (optional pointer), string/slice constant (slice field), fn d (function field), record in place or named.</li>
-<li>A type with a non-null pointer, address, array or union field has no constants.</li>
-<li>Read-only place: fields read, with-aliasable, passed by reference to a bare record parameter; no writes, no var/into, no whole copy. Slices read out of it are views.</li>
+<li>Field values: scalar (a constexpr), enum variant, none (optional ^t), string/slice constant (slice field), fn d (function field), record in place or named.</li>
+<li>A type with a ^t, pointer, array or union field has no constants. A sealed record (4.3) has them in its own module only.</li>
+<li>Read-only place: fields read, with-aliasable, passed by reference to a bare record parameter; no writes, no to/into, no whole copy. Slices read out of it are views.</li>
 </ul>
 <h3>3.3 Scoped constants</h3>
 <ul>
-<li>t.name = v, only for a distinct (from/affine) type t, only in t's own module under t's own name. The value must be admitted by t; type is t.</li>
+<li>t.name = v, only for a distinct (sealed/owned) type t, only in t's own module under t's own name. The value must be admitted by t; type is t.</li>
 <li>Read as t.name or m.t.name (also through an alias of t) as an operand, constant or when label.</li>
 <li>Interface section = public, body = private.</li>
-<li>The namespace is t's alone: no fallback to t's base, to the module, or from b from t.</li>
+<li>The namespace is t's alone: no fallback to t's base, to the module, or from the base to t.</li>
+</ul>
+<h3>3.4 Pointer constants</h3>
+<ul>
+<li>n = constexpr as ^t names storage that already exists: a device's registers, a table the firmware keeps, as in —— regs = 0x10000000 as ^device.regs —— The address is an integer constexpr (3), nonzero and a multiple of t's alignment, else rejected. It is loaded as an immediate, and no BSS is spent.</li>
+<li>A system feature (9.2): integer -&gt; ^t is a forge, so only a system module writes one, and only a system module names one, its own or an imported one. A safe module neither dereferences it nor assigns, passes, returns or renames it: storage at an address reaches safe space only as the ^t a system function returns.</li>
+<li>t: bool, integers, double, or a record or array of them, at any depth. No ^t, pointer, owned value, slice, enum or union: what the hardware or the earlier owner left there is not a value the birth rule could vouch for. A type with none of these has no birth obligation (5.1), so the pointee is born whole, usable from its first word.</li>
+<li>The constant is dereferenced (n^.f, n^[i], n^ as []byte, n^ = {...}), aliased by with, passed as a plain argument, copied into a binding and returned: the storage is the machine's, owned by no module. Never consumed, never to or into.</li>
+<li>Every read through it is a load and every write a store, in program order and exactly the width of the type: never held in a register across a statement, folded, merged or dropped. A bit store (6.4) is a load, a mask and a store. A record expression or copy is the loads and stores of its fields, in order.</li>
+<li>A slice over the pointee (n^[lo:hi], n^ as []byte) is a slice over module storage: free to escape, and read and written by whatever width its callee uses. Registers that care about width are reached by field, not through a slice.</li>
+<li>A pointee array sized by a constant carries its length, so an address and its size are one name: —— frame = frame_base as ^[frame_size]byte ——</li>
+<li>Two constants may name overlapping storage: the compiler does not check, the address is the author's word.</li>
 </ul>
 <h2 id="4-types">4. Types</h2>
 <ul>
 <li>x as y: transparent alias, same type everywhere (structure included). Two aliases of one target are one type.</li>
-<li>x from y: distinct nominal type, y's representation, compatible only with itself; crossing to/from y or another distinct type needs as. Integer literals still coerce to it; an operator on two values of it yields it. from on a union subtype is rejected.</li>
-<li>x affine y: distinct as from, plus affine (single owner). y is an integer type (int, byte, hword, word, dword) or a distinct/affine type over one.</li>
-<li>x y (bare typename, no marker) is rejected. Structural RHS takes no marker: x record {...}, x enum a | b, x union ..., x [n]t, x []t, x ^t.</li>
+<li>x sealed y: distinct nominal type, y's representation, compatible only with itself; crossing to/from y or another distinct type needs as, and into x only in x's own module (6.6): another module takes an x from a function x's module exports, or has none. y is an integer type (int, byte, hword, word, dword) or a distinct/owned type over one; nothing else takes the marker (a pointer, an index, a slice, a function type, an enum, a double, a named record or a union subtype are rejected) — the record forms of 4.3 aside. In x's own module an integer literal coerces to it, an operator on two values of it yields it, and it takes a plain int in arithmetic (+ - * / mod, += -=), either order, the result x: regs + (i * 8) stays a register address. Elsewhere x is a handle: read out with as, compared with another x (6.5), passed and stored, and worked only by what x's module exports. Zero is the one value of it every module holds unasked: zeroed storage (5) — a local, a module variable, a field a record expression leaves out, an array element, a claimed block — holds the zero of a sealed type as it holds 0 of int, so its module gives the zero a meaning (the console is window 0) or refuses it at every entry. A handle that must not exist unmade is owned: its plain form is born (5.1), and its optional form spells 0 none (4.4). An owned type takes no arithmetic anywhere; a literal coerces to it in its own module. sealed is the marker only here, right after the name, and in x sealed [owned] record (4.3); elsewhere it is an ordinary name (1).</li>
+<li>x owned y: distinct as sealed, plus owned (single owner). y is an integer type (int, byte, hword, word, dword) or a distinct/owned type over one, or a writable slice: x owned []t and x owned string name the owned slice below, as transparently as as. x|none is the optional form of an owned integer x (4.4): none or an x, none being 0 — an owner whose type will stand in the form mints no 0. An owned slice has none: its empty one stands for it (below).</li>
+<li>owned []t is the owned slice of t, written wherever a type goes (a local, a field, a parameter, a result) and structural: two owned slices of one element are one type, never []t. owned takes a writable slice type's name as well (owned string is owned []byte); never a view's, an owned slice's or a non-slice's. It is indexed, subranged and measured (length) directly, its bytes writable through any binding of it, a plain parameter's too (the ^t rule). s as []t reads it out, a slice borrowed from it; it widens implicitly to const []t. A writable slice as owned []t mints one, never a view or a read-only place. It is not an element type, and there is no owned [n]t.</li>
+<li>The zero of owned []t — data 0, count 0 — is the empty owned slice, and it owns nothing: zeroed storage holds it, so one starts empty and born (5.1), and moved it is left empty, alive (4.4). Releasing an empty one frees nothing. Empty and none are one value: there is no owned slice of no items that owns a block (heap.claim_many t, 0 claims none).</li>
+<li>x y (bare typename, no marker) is rejected. Structural RHS takes no marker: x record {...}, x enum a | b, x union ..., x [n]t, x []t, x ^t. The exceptions are the record markers of 4.3: x owned record, x sealed record and x sealed owned record.</li>
 <li>A function type is named through as: x as fn () -&gt; int. x fn ... declares a function (8).</li>
 <li>No keyword opens the declaration: the token after the name tells a type (a marker or a structure) from a constant (=).</li>
-<li>At the prompt record, enum, union and affine after a name always open a type. as, from, [ and ^ also continue an expression (x as int, f from p), so with those the line is a type only when the name is unbound or already a type.</li>
+<li>At the prompt record, enum, union, owned and sealed after a name always open a type. as, [ and ^ also continue an expression (x as int, a [3], p ^), so with those the line is a type only when the name is unbound or already a type.</li>
 <li>Markers appear only in the declaration; elsewhere a named type is written bare.</li>
-<li>A named type may refer to itself only through a pointer.</li>
+<li>name|none: a name whose type has an optional form — a pointer type (p ^t, p relaxed ^t), an owned type, a function type named through as, an enum or a union (4.5; under ^ the suffix is the pointer's) — takes the suffix after it, naming that form (4.4): p|none is ^t|none, one type with the form written out. A union's subtype has none. An index type (4.7) has no optional form and takes no suffix. One suffix only, and none after a name whose type is optional already (q ^t|none, then q|none, is rejected). A type with no optional form takes no suffix.</li>
+<li>A named type may refer to itself only through a ^t.</li>
 <li>typename: ident, m.t, u.v or m.u.v (union subtype).</li>
 </ul>
 <h3>4.1 Basic types</h3>
@@ -105,91 +131,132 @@ word     4     4      32-bit field, unsigned
 int      8     8      signed integer
 dword    8     8      64-bit field, unsigned
 double   8     8      IEEE-754 double
-address  8     8      raw address, non-null
+pointer  8     8      raw address, non-null
 string                alias for []byte
 integer               type of an unconverted literal
 </pre>
 <ul>
 <li>No other unsigned type. The bit types byte, hword, word and dword (RISC-V widths): unsigned ordering, division, mod; bit indexing. byte, hword, word are loaded zero-extended, held zero-extended after every operation, and stored as exactly their own bytes.</li>
 <li>These names are reserved (2).</li>
-<li>address is non-null: shares the zeroed-storage bans and the birth rule.</li>
+<li>true and false are bool's two values: built-in constants, reserved names as the types' are (2).</li>
+<li>type is predefined but not reserved: as a parameter's whole type it marks a type parameter (8.5), and it is no type of a value anywhere else. A module may bind the name to something of its own, which leaves it no type parameters. task is predefined so too: a t task parameter's (8.5, 8.8).</li>
+<li>pointer is non-null: shares the zeroed-storage bans and the birth rule.</li>
+<li>Naming pointer, or a distinct type over it, is a system module's (9.2), and so is typing one into a ^t without as (6.6): a safe module gets its ^t typed from the claim itself (heap.claim node, 8.5). It hands a ^t or an owned slice back through a from pointer parameter.</li>
 </ul>
 <h3>4.2 Arrays and slices</h3>
 <ul>
 <li>[n]t: n a positive int constant; contiguous; aligned as t. []t: {data address, count}, 16 bytes, align 8.</li>
 <li>[n]t converts implicitly to []t (assignment, argument, as).</li>
+<li>A slice is a value, as an integer is: its zero — data 0, count 0 — is the empty slice, so zeroed storage holds one and a slice binding, a field, an element is born as declared, empty (5.1). It owns nothing and is no leaf; what it views the region and borrow rules below follow.</li>
 <li>const []t is a view: elements read-only, subranges and slices read out of it are views (const []string is const []const string). const applies only to slice types. []t -&gt; const []t implicit; never the reverse (an as of a view yields a view).</li>
-<li>Views are: constants, nonempty string literals, plain parameters (inside their function), anything read out of a read-only place (constant, plain parameter, with alias of one, element of a view), and any slice over a read-only place (subrange, array-&gt;slice, byte view). A view cannot go into a []t binding/field/module var, be returned as []t, or passed var/into as []t.</li>
-<li>Element types may not be non-null (^t, address) or contain one; use ^t|none or int.</li>
-<li>Frame rule: a slice over a local array (and anything derived: subranges, byte views, slice locals assigned one, slices through a with alias of a local) may not be returned, stored in a module var, a var/into parameter, or a field reached through a pointer. It may be read, indexed, passed, stored in another local or a field of a local record. Slices over parameters, module storage or heap are free to escape.</li>
+<li>Views are: constants, string literals, plain parameters (inside their function), anything read out of a read-only place (constant, plain parameter, with alias of one, element of a view), and any slice over a read-only place (subrange, array-&gt;slice, byte view). A view cannot go into a []t binding/field/module var, be returned as []t, or passed to/into as []t.</li>
+<li>Element types may not be non-null (^t, pointer, an index, an owned value or a sealed record, 4.3) or contain one; use ^t|none, h|none or int (an int for an index, 4.7). Two slices of indexes stand (4.7): a constant table, and a sibling index under a slice field.</li>
+<li>An array element is reached by the array's index type or a constant (4.7).</li>
+<li>Region rule: a slice is a reference that owns nothing, so what it references must outlive it. It references one of three regions: this frame (a local array, the bytes of a local record or union), an owner of this function (the frame and borrow rules below), or beyond — the caller's storage, the module's, the heap behind a pointer this function does not own. A slice of the frame or of an owner goes only into a place in the frame; a slice of beyond goes anywhere. Every store is that one check, whatever stores it: =, a record expression's field, a whole copy or a record pattern's target (7.1), return, a call's argument the callee can write through (below). A place outside the frame is a module variable, a to/into parameter, the result, and anything reached through a ^t. A part keeps what its whole carries: a field, an element, a union payload read back is as tainted as what was stored.</li>
+<li>Frame rule: a slice over a local array (and anything derived: subranges, byte views, slice locals assigned one, slices through a with alias of a local) may not be returned, stored in a module var, a to/into parameter, or a field reached through a ^t. It may be read, indexed, passed, stored in another local or a part of one (a field, nested or not, an element, a union payload). Stored in a part, it taints the whole binding for good: every slice read out of it, by a selector, a with alias, a record pattern or a whole copy (7.1), is kept so too; an element of a slice over the frame as well. A byte view (6.6) of a record or union in the frame is such a slice too.</li>
+<li>Calls: slices over parameters and module storage are free to escape the callee — a subrange, a field or a byte view of an aggregate parameter included — so the caller keeps them: a call given the frame — a slice over it, or an aggregate in it passed by reference that a slice may be taken over (an array, a record or union holding an array or a slice, a part of one; one holding such a slice too: a record of scalars alone gives no bytes to a safe callee, and a system one's byte view of it is the author's claim, 9.2) — or handed an owner (by reference, as a ^t, as an owned slice; a bare pointer or an owned integer reaches no slice) or a borrow (a slice borrowing one, an aggregate holding such a slice) returns a slice kept like one, and every sink takes it on: a to/into argument that could take such a slice — in the frame, a part of the binding (above), its own bytes among what it takes; outside it, rejected — and any argument through which the callee reaches, past a ^t, a writable place holding a slice (a ^t itself, a record or array holding one, by any marker), which is never in the frame: rejected. A plain argument is a view in the callee (above), so only a const []t takes what it reaches; a to or into one may give a []t as well. The result is a sink too when it is an owner the callee could have stored into: a ^t or an owned []t reaching, past that hop, a place that holds a slice. The binding that takes it takes the taint on, as a to sink in the frame does: it is not returned, not stored outside the frame, not moved to a from parameter, and it may not outlive an owner it borrows; released in the frame it is free. What is read through such an owner's ^ is kept as the owner is. A from argument is the callee's to keep, so it is a sink never in the frame: what the owner carries must be of beyond, and what the call hands over may not go into it; a bare pointer or a type parameter's ^t reaches no slice, so a release stays free.</li>
+<li>Borrow rule: a slice taken from what an owner of this function owns — an owner is a local or a from/into parameter holding a typed pointer or an owned value — is a borrow of that owner. It is taken through the owner's ^, out of a record holding one, read out of an owned slice, or returned by a call handed the owner (by reference, as a ^t or as an owned slice); an owner such a call returns carries the borrow for what its pointee holds (Calls). Subranges, slice locals, with aliases and if-expressions carry it. A borrow is kept like a frame slice: never returned, stored in a module var, a to/into parameter or past a ^t. While any binding holding one is in scope, its owner may not be consumed (from), moved, rebound or lent to. Sticky: an assignment adds borrows, never removes them; only the borrower's own consumption ends them. A record or array copied out of an owner (p^ whole, 7.1) borrows it by the slices it holds. An owner moved whole (7.1) takes its borrowers along: they borrow the binding it moved into — the target of a whole =, the targets a record pattern hands the record's owners to. A consumed owner — released, moved — borrows nothing any more. A defer at the exit is exempt; a plain or to parameter roots nothing (the caller ties the result to its own argument); a bare pointer roots nothing.</li>
+<li>Request rule: a task's parameters are its caller's, lent for the request (8.8): what is read out of one — a slice over it, its bytes, what it reaches — is kept as the frame's bytes are, never returned, nor stored in a module variable, past a ^t, or in a local of the task (its locals outlive the request).</li>
 </ul>
 <h3>4.3 Records</h3>
 <ul>
 <li>Fields in order, natural alignment; record aligned to its strictest field. A run of names may share one type.</li>
-<li>Non-null fields (^t, address) are leaves (5.1).</li>
+<li>Non-null fields (^t, pointer) are leaves (5.1).</li>
+<li>A slice field may hold the indexes of an earlier slice field of the same record, f [][into pts] or f owned [][into pts] (a sibling index, 4.7): the record is then anchored. It is held whole — a binding, a parameter — or behind a ^; no array, slice or other record holds one. Its anchor fields (pts) are read-only: indexed, measured, never assigned, consumed, lent to or into, so their length stands for the record's life. A record expression and a record pattern (7.1) build and take it apart as any record.</li>
+<li>A record holding an owner — a field of an owned type, owned []t, ^t, ^t|none or pointer, or of a record or array holding one, at any depth (a union holds none, 4.5) — is declared x owned record {...}, or x sealed owned record {...} (below): it owns what its members own, and the marker says so where the type is named. A slice's elements are not its own: a []t field asks no marker. Without one it is x record {...}. Either way round is rejected. The marker seals nothing: its fields are anyone's, and its owners keep themselves (4.4, 6.6).</li>
+<li>x sealed record {...} is sealed, and x sealed owned record {...} is the sealed record holding an owned value: the record is its module's, as a distinct value is (4). Outside that module no record expression (7.1) or record constant (3.2) builds it, whole or nested in another record's, and no record pattern (7.1) takes it apart; no field of it is read or written (sealed field: the module exports functions for what it shows, inline ones, 8.2, as cheap as the field); and no byte view is taken of it or of a value holding one (6.6). There it is held, passed by any marker, copied or moved whole by = (7.1), and built by an into call to a function its module exports, a hole (7.1) in a record of the holder's own included. Inside its module it is an ordinary record.</li>
+<li>A sealed record is born whole (5.1), leaves or none: a zeroed one was never built. So no array holds one (4.2), nor a union payload (4.5). The system header licenses none of the above: it licenses the machine, not another module's type. —— archive owned record { handle file.id, m &nbsp; &nbsp; &nbsp;layout } span sealed record { lo int, hi int } low fn (s span) -&gt; int ... low inline fn (s span) -&gt; int { s.lo; } ——</li>
 </ul>
 <h3>4.4 Pointers</h3>
 <ul>
-<li>^t non-null, ^t|none optional (none = address 0). Both 8 bytes.</li>
+<li>^t non-null, ^t|none optional (none = address 0). Both 8 bytes. A pointer type under a name (p ^t) takes the suffix after the name, p|none (name|none, 4).</li>
 <li>^t|none: assignment, == / != (none or same base), guard. Nothing else.</li>
-<li>p^ (^t only) is a writable place, even through an immutable parameter or field.</li>
-<li>Owners: ^t, ^t|none, address, affine values.</li>
-<li>Assigning a whole owned binding (local, from/into parameter) moves it: the source dies.</li>
-<li>An optional place not owned outright (field, var parameter) is taken with null: left none.</li>
-<li>A non-optional owner is never extracted from an aggregate slot; borrow it with with / for with.</li>
-<li>Borrow: an owner read from a bare or var parameter, a with / for with binding, or reached through one. Dereferenced, compared, passed bare/var, re-aliased; never stored, returned, moved or consumed.</li>
-<li>Comparing, bare/var arguments, with / for with never consume. Dropping a live owner is allowed. Use after move and double ownership are errors.</li>
+<li>h|none, h an owned type (4): its optional form, h's size, none = 0. Assignment, == / != (none or an h), guard; no arithmetic, as h takes none. An h widens to h|none implicitly; back only by guard. Like ^t|none it starts as none, is an element type, and is taken out of a slot with null (below).</li>
+<li>A function value (4.6) is a non-null code address: a leaf, born like ^t (5.1), no array element nor union payload, a field that makes its record born whole. fn|none (...) is its optional form, ^t|none for code: none = 0, 8 bytes, zeroed storage holds none. Assignment, == / != (none or a function value), guard (7.5); never a call. A function value widens to it implicitly, and to the optional of a type it converts to (4.6); back only by guard. Not an owner: copied, never moved, and never dead.</li>
+<li>relaxed ^t: a pointer to a t that owns nothing, a system module's to name (9.2). A leaf like a function value: born like ^t (5.1), copied, never moved, never dead, no array element nor union payload, a field that makes its record born whole. Dereferenced as a ^t is, each p^ the author's claim that the pointee lives: nothing checks it. Never released, consumed (from) or cast (6.6), and never an owner again. relaxed ^t|none is its optional form: none = 0, zeroed storage holds none, an element type; assignment, == / != (none, or a pointer to a t of either kind, owner or not), guard (7.5). A ^t widens to relaxed ^t, a ^t|none or a relaxed ^t to relaxed ^t|none, by copying the address: the owner stays where it is, born, and nothing is borrowed. Only an owner a place holds is copied so — one no place holds (a call's result) would be lost. Back only by guard. What a relaxed pointer is for is the link no owner can be: a list's prev and tail, a tree's parent, a cursor. —— node owned record { v &nbsp; &nbsp;int, next ^node|none, prev relaxed ^node|none, } ——</li>
+<li>p^ (^t and relaxed ^t only) is a writable place, even through an immutable parameter or field.</li>
+<li>Owners: ^t, ^t|none, pointer, owned values and their optional form.</li>
+<li>A move is = out of a place or a from argument (8.1); two kinds, by the birth rule (5.1). A type with a leaf (^t, pointer, an owned integer h, a function value, a record holding one) has no empty value: moved, the source dies, a binding this function owns, not across a loop back-edge. A type with none — ^t|none, h|none, an owned slice (empty its none, 4.1), a record or an array whose owners are all optional — is valid zeroed, zero being none in each of its owners: moved, it is nulled, its bytes zeroed after the value leaves, and stays alive and none. Nothing of it dies, so it moves anywhere, a loop included. It is taken out of any place this function or its module writes: a local, a from/into parameter, a module variable, a field or an element of one, p^ of an owned pointer, a whole to parameter of an optional type, and a scalar's slot among these by a with alias of it. An owned slice is taken the same way, but out of a final, which is moved dying as a type with a leaf is (5.2), and never out of a to parameter; a borrow of it still stops it (4.2).</li>
+<li>A guard-narrowed optional (7.5) moved out of is none: the narrowing ends there, and the binding is its optional type again.</li>
+<li>A non-optional owner is never extracted from an aggregate slot; borrow it with with / for with. A record gives its owners up whole, by a record pattern (7.1).</li>
+<li>Borrow: an owner read from a bare or to parameter, a with / for with binding, or reached through one. Dereferenced, compared, passed bare/to, re-aliased; never stored, returned, moved or consumed.</li>
+<li>Comparing, bare/to arguments, with / for with never consume. Dropping a live owner is allowed at a normal exit; a fault exit may drop none (7.8). Use after a move that kills (a leaf's) and double ownership are errors.</li>
 <li>Exclusivity: a place is a variable plus selectors. Two places overlap unless their paths diverge (a.x / a.y, a[0] / a[1]); a[i] with non-literal i overlaps every a[...]. Enforced by the argument rule (8.1) and the with rule.</li>
+<li>A module variable is every function of the module's to write (7.5), so a function that reaches it by name holds a second way to it: none takes it by reference. A place rooted at a module variable (a part of it, a pointee through it) is passed to, into, from or as a plain ^t only to a callee whose clause (8.7) neither names this module nor is + ...; at the prompt, whose functions carry no clause, only to another module's function without + .... A function value counts as one of the unit's. Pass a copy, or work on a local and assign it back.</li>
 </ul>
 <h3>4.5 Enumerations and unions</h3>
 <ul>
-<li>enum a | b | ...: at least one variant, stored as byte, nominally distinct.</li>
-<li>union v1 {fields} | v2 | ...: tag at offset 0, payload after it, sized/aligned to the largest variant.</li>
-<li>u.v is a subtype: size/align of u, tag fixed to v, only v's fields reachable. A u variable exposes no fields until narrowed by guard or when.</li>
-<li>u.v -&gt; u only in argument position (by reference). Reverse conversion, subtype-to-subtype assignment and whole-union assignment are rejected.</li>
-<li>Liftable union (inferred, never declared): every variant has exactly one payload field and the field types are pairwise distinct. Others are just not liftable; no diagnostic at the declaration.</li>
+<li>enum a | b | ...: at least one variant, stored as byte, nominally distinct; the variants count from 1, in the order declared (e.x as int is 1 for the first), 0 is no variant. An e is never zero, as a u is not (below): a variable of it starts unborn (5.1), born by a variant, a whole assignment or an into argument; no array element and no payload is an e (a slice of a constant table is, its variants given), and a record holding one is born whole.</li>
+<li>e|none, the optional form: 0 none, zero its none, an element or a payload too. It takes none and an e; == and != compare it with either; guard x e narrows it to e (7.5), and a when on it takes none as a label (7.4).</li>
+<li>union v1 {fields} | v2 | ...: the tag byte at offset 0 in a word of its own, every variant's payload from offset 8, the union 8-aligned and sized to 8 plus its largest payload (at least 8). One layout for every union: a variant's offsets never depend on its siblings. The tags count from 1, in the order declared; 0 is no variant.</li>
+<li>A union is born whole by a variant expression, u.v {fields}: its tag, then the payload as a record expression builds a record (7.1), past the tag, a field left out zero; u.v alone is u.v {}. It is the right side of an assignment to a place of the union — a whole binding, a field, an element, a pointee — or a field's value in a record expression, and its type is u. A u is never zero: a variable of it starts unborn (5.1), born by a variant expression, a whole assignment or an into argument; no array or slice element, no payload is a u, and a record holding one is born whole.</li>
+<li>u|none, the optional form: tag 0 none, zero its none — a variable of it starts none, and it goes where ^t|none goes, an element or a payload too. It takes none, a variant expression and a u (the widening); guard x u narrows it to u (7.5), and a when on it takes none as a label (7.4). No u.v|none.</li>
+<li>u.v is a subtype: size/align of u, tag fixed to v, only v's fields reachable. A u or u|none variable exposes no fields until narrowed to u.v by guard or when.</li>
+<li>u.v is a parameter's type, and what a union is narrowed to: no variable, field, payload, element, pointee (^u.v) or type argument is one — zeroed storage holding one would read as no variant. A u.v parameter takes a u narrowed to v; u.v -&gt; u in a plain argument (by reference) and a whole assignment.</li>
+<li>A union is assigned whole (7.1): from a born place of its type, a u into u|none too, and a u.v — a union narrowed to v, a u.v parameter — into u or u|none, its tag there already; never u|none into u, another union, nor into a subtype. A narrowed binding assigned whole — a variant expression, none, a place — is its declared type again, its narrowing ended.</li>
+<li>A payload holds no owner: no ^t, pointer, owned value, index (4.7), sealed record (4.3) or u at any depth, no function value outside its optional form. ^t|none and slices are, untracked (5.1): a union holds no owner (4.3).</li>
 </ul>
 <h3>4.6 Function types</h3>
 <ul>
 <li>fn (params) [-&gt; ret] [! ...]. No ret = returns nothing. The arrow ends a signature without a result: newlines end nothing, so start fn () cannot take the next declaration's name as its result type.</li>
-<li>The failure clause, ! a | b, names failures (never kinds), |-separated, and is part of the type. A raising value is callable only where its failures are declared or handled.</li>
-<li>... (the unnamed failure) may close the clause, alone or after names; nothing follows it. Such a type is open, others closed.</li>
-<li>A function value converts to an open type that agrees on params, markers and result, whatever it raises. Never the reverse. A closed type accepts only itself.</li>
-<li>inline and the variadic ... are declaration properties, not part of the type; a variadic param enters the type as []t.</li>
+<li>The fault clause, ! a | b, names faults (never kinds) by their modules, |-separated, and is part of the type. A raising value is callable only where its faults are declared or handled.</li>
+<li>... (the unnamed fault) may close the clause, alone or after names; nothing follows it. Such a type is open, others closed.</li>
+<li>pure fn (params) ...: a pure function type (8.6). pure is part of the type, as the fault clause is.</li>
+<li>The effects clause, + a + b or + ..., after the result and before the fault clause, names the effects the function holds (8.7). It is part of the type; the order of the names is not.</li>
+<li>A function value converts to an open type that agrees on params, markers, result and purity, whatever it raises. A pure value also converts to the impure type it otherwise equals. A value with fewer effects converts to the type holding more that it otherwise equals or converts to (in a constant too). Never the reverse. A closed type accepts only itself and these. Each also converts to the optional form (4.4) of what it converts to.</li>
+<li>fn|none (params) ..., pure fn|none (params) ...: the optional form (4.4), its marker right after fn, where the result type and the fault clause cannot take it for theirs (fn () -&gt; ^t|none returns an optional pointer). A function type named through as takes the suffix after its name (name|none, 4).</li>
+<li>inline is a declaration property, not part of the type.</li>
+<li>do (params) [-&gt; ret]: a block's type (8.10), only a parameter's: no |none, no effects or fault clause — a do value raises, reaches and is pure as its block's home is. A function value converts to a do type agreeing on params, markers and result whatever its purity, effects and faults; a do value converts to nothing but its own do type. A plain parameter of the declaration's type parameter, do (a t, b t), is a place of t (8.5): no function value converts to it.</li>
+<li>A task's type (8.8) is a function type of its own: owned, a handle of an instance, called only under await. It converts to no other function type, nor another to it, nor by as from any value; none compares with it, its zero.</li>
+</ul>
+<h3>4.7 Index types</h3>
+<ul>
+<li>[into a] is an index of the array type a; a names an array type ([n]t declared under a name, or m.a). Each array type has one index type: [into a] indexes a and no other array, of whatever shape.</li>
+<li>[into s] where s is a slice binding is an index of that slice alone: a dependent type. s is a plain or to parameter, a final, a with alias (which, once an index depends on it, is not assigned), a slice constant (m.s too), or a var slice local. A field is reached through a with alias or a final; a module var through a final (7.10).</li>
+<li>Rebinding a var slice local s, itself or through a with alias of the whole of it, ends its indexes: a plain [into s] dies (5.1) and an int a guard promoted is an int again. One born or promoted before a loop that rebinds s inside it is refused, as is into s while one stands; from s leaves s dead, which no index reaches. What a rebinding ends is what its names hold, so an index of s is no element of an array or a slice.</li>
+<li>In a signature [into b] names an earlier parameter b: —— get fn (b string, i [into b]) -&gt; byte —— At the call it is the index of the argument's binding: get s, i takes an i of type [into s]. An argument no binding holds (a subrange, a call) has an index of its own, which indexes nothing and reads as an int.</li>
+<li>Either is an int underneath, 8 bytes. Neither has an optional form: where an index or none is meant — a find's result, a slot kept aside — an int stands, -1 by convention (0 is an index), and a guard (7.5) makes it the index where it reaches the array.</li>
+<li>Two slices hold indexes. A constant table, ix = [][into a] [0, 2, 1]: every element a constant inside a (or inside a slice constant), checked where it is written, the table read-only; ix[k] is a born index of a, [into ix] indexes the table. And a sibling index: in a record's own declaration [into f] names an earlier slice field f of that record, under a slice (f [][into pts], faces owned [][into pts]); never bare, never under an array (zeroed storage births no index). At a place the record is held at — m, p^ — the field's elements are indexes of that place's anchor field, [into m.pts], [into p^.pts]: the type is written so, in a guard, a declaration or a type argument, and names a field of an anchored record (4.3) at a whole binding (a module variable through a final, 7.10). m.faces[k] indexes m.pts with no guard; the anchor is read-only, so what was inside stays inside. Assigning the indexed field, consuming it with from or lending it to or into ends the indexes of that field ([into m.faces]) as a rebinding does; rebuilding the record behind a ^ (p^ = {...}), or storing a pointer in a part, ends every index anchored at the root. The slice itself comes from heap.fill_many (8.5), each element a copy of a born index: a born [into m.pts] proves pts is not empty, and no other maker of a slice of indexes exists. Anchors among the first eight fields.</li>
+<li>[into a] is born like ^t (5.1): a local starts unborn, a record holding one is born whole, a module variable in the module's body, and storage a claim hands back is unborn until built. It is no array element nor union payload: an array of indexes is an array of ints, each guarded where it reaches the array. A parameter arrives born, and so does an int a guard promotes.</li>
+<li>An array element a[i] takes i of a's index type, or a constant: one inside 0..n-1, checked at compile time. Neither an int nor another array's index reaches it. An unnamed array ([n]t written in place) is indexed by constants only. A slice element s[i] takes an index of s; a constant only into a slice constant, whose length is known. A subrange keeps int bounds.</li>
+<li>An index computes as the int it is: in + - * / mod and unary - the result is an int, never an index, and an index takes no += or -=. It compares with ints and indexes (6.5).</li>
+<li>A constant inside the array (or slice constant) converts to the index implicitly; to any other slice's, only by guard.</li>
+<li>An int becomes an index only by guard (7.5, 7.6) — against length s for a slice, read at the test — or, in a system module, by as (6.6), or out of bytes there (6.6).</li>
+<li>x [into a] names the index type transparently, as as does; it takes no |none (4).</li>
 </ul>
 <h2 id="5-variables">5. Variables</h2>
 <ul>
 <li>var/final heads a comma list of vardefs; trailing comma allowed; a run of names shares the type that ends it.</li>
-<li>Module vars live in BSS; locals in the frame; both zero-initialised.</li>
-<li>No variable of a type with a non-null under an array element or union payload, nor a module ^t whose pointee holds a leaf.</li>
+<li>Module vars live in BSS; locals in the frame; both zero-initialised. A module var is private: it is declared after the module's ... (9), and importers reach the state through the module's functions (public variable).</li>
+<li>No variable of a type with a non-null — a ^t, a pointer, an owned value, a function value or a relaxed ^t — under an array element or union payload, nor a module ^t whose pointee holds a leaf. The array and slice types themselves stand: a constant array of function values is built whole, every element given.</li>
 </ul>
 <h3>5.1 Birth rule</h3>
 <ul>
-<li>^t, address, affine and slice locals start unborn. Born by assignment or an into argument; usable after a birth earlier in the same or an enclosing sequence, until that sequence ends. Conditional birth uses the if expression. An empty slice is &quot;&quot; or a[0:0].</li>
-<li>^t|none starts as none; only a moved one is dead.</li>
-<li>Death: a moved or from-consumed owner is dead until reassigned, on every following path.</li>
+<li>^t, pointer, owned integer, function (4.6), relaxed ^t (4.4) and index (4.7) locals start unborn, and so do an enum (4.5), a sealed record (4.3) and a union (4.5), whole. Born by assignment or an into argument; usable after a birth earlier in the same or an enclosing sequence, until that sequence ends. A binding born on every way through an if with an else, or a when covering every way, is born past it (a way that does not fall through, 7.3, counts for none); one born on some ways only is born on none past it. A slice starts empty (4.2), as a[0:0] is; &quot;&quot; is an empty view.</li>
+<li>^t|none and h|none start as none, and are never dead: moved, they are none (4.4); an owned slice starts empty, and moved it is empty, never dead (a final one apart, 5.2). fn|none (...), relaxed ^t|none e|none and u|none (4.5) start as none too, and are copied.</li>
+<li>Death: a moved or from-consumed owner with a leaf is dead until reassigned, on every following path. A block whose last statement is a raise, return, break or continue (or an endless for) is followed by none: its deaths stay in it.</li>
 <li>A record holding any of these (a leaf, at any depth) is born whole: by a record expression (7.1) or as an into argument. While unborn: no use of it or of any part holding a leaf; a leaf-free part is usable.</li>
-<li>A ^rec assigned an address points at an unborn record, born by p^ = {...} or into p^.</li>
-<li>into: the callee births the argument before a normal return. var: the argument is born.</li>
+<li>A ^rec assigned a pointer points at an unborn record, born by p^ = {...} or into p^.</li>
+<li>into: the callee births the argument before a normal return. to: the argument is born.</li>
 <li>Untracked: no non-null under an array element or a union payload; a slice there starts empty.</li>
 <li>No unborn-capable local in an on handler.</li>
-<li>Module vars of these types are born for good in setup's outermost sequence, above every use. While a birth pends there: no early return, no call that may reach code defined below. A birth after a raising call only if the fault leaves setup, which then has no on handler. At the prompt the top level is setup, and no birth follows a raising call.</li>
-<li>A module ^t or affine value is used in place: deref, plain argument; never copied, returned, moved or consumed.</li>
+<li>Module vars of these types are born for good in the outermost sequence of the module's body (9.1), above every use. While a birth pends there: no call that may reach code defined below. A fault leaving the body fails the import, so a birth may follow a raising call. At the prompt the top level is the body: no early return before a birth, and no birth follows a raising call.</li>
+<li>A module ^t or owned integer is used in place: deref, plain argument; never copied, returned, moved or consumed. A module owned slice is taken out by = or from, left empty (4.4).</li>
 </ul>
 <h3>5.2 Final variables</h3>
 <ul>
 <li>final = write-once var, at module scope or among locals (final and var clauses mix).</li>
-<li>Every final starts unborn; born by assignment to the bare name or an into argument (the only way for a record/array). Field or element writes are not births. Birth is positional as above; in a loop body it is made afresh each iteration. Module finals are born in setup's outermost sequence.</li>
-<li>After birth: assignment, +=, -=, bit store, var argument, second into argument, write through a with alias — all rejected.</li>
+<li>Every final starts unborn; born by assignment to the bare name or an into argument (the only way for a record/array). Field or element writes are not births. Birth is positional as above; in a loop body it is made afresh each iteration. Module finals are born in the body's outermost sequence.</li>
+<li>After birth: assignment, +=, -=, bit store, to argument, second into argument, write through a with alias — all rejected.</li>
 <li>No birth in a for step, a defer, or an on handler. A local final may not be used in a handler.</li>
-<li>A final scalar/record/array/union is read-only. A final slice or pointer cannot be rebound but its elements/pointee stay writable as its type allows. An owned final pointer may still be moved or consumed (its death, never reborn). Module finals are never moved or taken with null. Imported finals are fixed.</li>
+<li>A final scalar/record/array/union is read-only. A final slice or ^t cannot be rebound but its elements/pointee stay writable as its type allows. An owned final ^t or owned slice may still be moved or consumed (its death, never reborn: a final is never left empty). Module finals are never moved, nor taken leaving none. Imported finals are fixed.</li>
 </ul>
 <h2 id="6-expressions">6. Expressions</h2>
 <ul>
 <li>Postfix: index, subrange, field, deref combine freely; a trailing argument list makes a call.</li>
-<li>a[lo:hi]: slice over the same storage, lo inclusive, hi exclusive; on a bit type a bit field.</li>
-<li>fn atom...: a function value (never a call); the designator must be of function type.</li>
-<li>A type name used as an operand is its size in bytes (int), so heap.claim node passes node's size.</li>
+<li>a[lo:hi]: slice over the same storage, lo inclusive, hi exclusive; on a bit type a bit field. In safe space the bounds are clamped: hi to length a, then lo to hi, both compared unsigned (a negative bound clamps as the largest); folded where the length and both bounds are constants. A system module's bounds are taken as written.</li>
+<li>fn atom...: a function value (never a call); the designator must be of function type. An optional one (fn|none (...), 4.4) is a plain value: read bare, no fn before it.</li>
+<li>A type name used as an operand is its size in bytes (int); a type argument (8.5) is passed the same way.</li>
 <li>No bounds checks.</li>
 </ul>
 <h3>6.1 Precedence (high to low)</h3>
@@ -204,21 +271,22 @@ assign      =  +=  -=              (non-chaining)
 </pre>
 <ul>
 <li>Arithmetic and relational operands must have the same type after implicit conversion; a distinct type matches only itself.</li>
+<li>Two typed integer operands of different types meet at the one the other widens to (6.6): byte + word is a word, word &lt; int compares as int. Under + and - (and += -=) a dword and an int, either order, meet at dword, wrapping mod 2^64, so a negative int steps back: at + n, base + i * 8. A dword and an int meet nowhere else: dword &lt; int, dword * int and and/or over them are rejected.</li>
 </ul>
 <h3>6.2 and, or, not</h3>
 <ul>
-<li>and / or are forms (at least one argument, not values): over bool, left-to-right short-circuit, yield bool; over integers, bitwise over all arguments, all evaluated. One family per form; integer arguments share one exact type, an untyped literal adopts it.</li>
+<li>and / or are forms (at least one argument, not values): over bool, left-to-right short-circuit, yield bool; over integers, bitwise over all arguments, all evaluated. One family per form; integer arguments meet at one type as 6.1's operands do, an untyped literal adopts it.</li>
 <li>not is an ordinary function: logical on bool, bitwise complement within the operand's width on integers.</li>
 <li>length (x): element count of an array or slice, int.</li>
-<li>ram_base: untyped constant, where target memory starts (0x80000000 on aldan/RISC-V, 0 elsewhere).</li>
-<li>These, plus the primitive types, are the whole built-in vocabulary.</li>
+<li>These, plus the primitive types, are the whole built-in vocabulary. Where target memory starts is the machine's, not the language's: a system module asks the firmware at run time (aldos/machine, by aldos/firmware's region kinds).</li>
 </ul>
 <h3>6.3 Arithmetic</h3>
 <ul>
 <li>+ - * / on integers and double; mod on integers; unary - on integers and double.</li>
-<li>Integers wrap: mod 2^64 (int), mod 2^n (bit types). No overflow failure. On bit types unary - is 0 - x.</li>
+<li>Integers wrap: mod 2^64 (int), mod 2^n (bit types). No overflow fault. On bit types unary - is 0 - x.</li>
 <li>/ and mod: signed on int (truncate toward zero, mod takes the dividend's sign), unsigned on bit types.</li>
 <li>x / 0 = -1 (all ones on bit types), x mod 0 = x (RV64). double follows IEEE-754.</li>
+<li>On a distinct type only in its own module (4); on an owned type never.</li>
 </ul>
 <h3>6.4 Bit fields</h3>
 <ul>
@@ -227,8 +295,9 @@ assign      =  +=  -=              (non-chaining)
 </ul>
 <h3>6.5 Relations</h3>
 <ul>
-<li>Same type, bool result. double IEEE ordering; int and integer signed; bit types unsigned.</li>
-<li>Pointers: == / != only, same base (^t and ^t|none mutually); a ^t compared against none is an error.</li>
+<li>Same type after 6.1's meeting, bool result. double IEEE ordering; int and integer signed; bit types unsigned: a word against an int compares signed, as int. A distinct type compares anywhere with itself, with a literal in its own module (4); an owned type == and != only, and its optional form h|none with none or an h (none is 0).</li>
+<li>Pointers: == / != only, same base (^t and ^t|none mutually, a relaxed ^t or relaxed ^t|none with either and with each other); a non-null one compared against none is an error.</li>
+<li>An index compares as an int, with ints and indexes (4.7).</li>
 </ul>
 <h3>6.6 Conversions</h3>
 <p>Explicit (x as t):</p>
@@ -237,81 +306,107 @@ assign      =  +=  -=              (non-chaining)
 <li>integer &lt;-&gt; double: reads the integer by its family (bit types unsigned); double -&gt; integer truncates toward zero, then to a narrow bit type keeps its low bits.</li>
 <li>any scalar -&gt; bool (non-zero is true).</li>
 <li>[n]t -&gt; []t.</li>
-<li>aggregate or slice -&gt; []byte: byte view of its storage, length = byte size. Needs addressable backing (bare scalar values rejected). Never implicit.</li>
-<li>[]byte or [n]byte -&gt; []t: same storage, count = bytes / size of t (partial tail dropped).</li>
+<li>aggregate or slice -&gt; []byte: byte view of its storage, length = byte size. Needs addressable backing (bare scalar values rejected). Never implicit. The view of a record another module seals (4.3), or of a value holding one, is rejected: its bytes are its hidden fields.</li>
+<li>[]byte or [n]byte -&gt; []t: same storage, count = bytes / size of t (partial tail dropped). The size of a type parameter is read at run time (8.5), and so is the byte view's of a []t.</li>
 <li>[]byte -&gt; scalar: unaligned load of the leading bytes.</li>
-<li>The two conversions out of bytes may not target a type holding a pointer, address or affine value at any depth.</li>
-<li>pointer (either kind) -&gt; address.</li>
-<li>address -&gt; ^t: asserts the typing; t's leaves are unborn (5.1).</li>
-<li>integer -&gt; address: the trusted forge.</li>
-<li>address -&gt; integer.</li>
-<li>^t -&gt; ^t|none.</li>
-<li>distinct &lt;-&gt; its base, and between distinct types of one representation (no runtime cost beyond the base).</li>
-<li>affine &lt;-&gt; its base (into = forge, out = non-consuming read); never affine &lt;-&gt; affine.</li>
+<li>Bytes are a system module's (9.2): the three conversions above, whatever the types, take the header. Safe code calls what a system module exports. Out of bytes, the target — or the element of the []t — never holds a ^t, a pointer, a function, a relaxed ^t or an owned value, optional or not, at any depth, in a system module too: each is made only by its own act.</li>
+<li>^t or ^t|none -&gt; pointer.</li>
+<li>pointer -&gt; ^t: asserts the typing; t's leaves are unborn (5.1). In a system module only (9.2).</li>
+<li>integer -&gt; pointer: the forge. Unsafe space only (9.2).</li>
+<li>index -&gt; integer.</li>
+<li>integer -&gt; index: the forge of 4.7, in a system module only; a constant inside the array anywhere. Between index types nothing converts.</li>
+<li>integer -&gt; ^t: a pointer constant (3.4); in a constant declaration of a system module only.</li>
+<li>pointer -&gt; integer.</li>
+<li>^t -&gt; ^t|none; h -&gt; h|none (4.4).</li>
+<li>distinct or owned -&gt; its base: a free read, non-consuming for an owned value. Base -&gt; distinct or owned, or between distinct types of one representation: the mint, written only in the target type's own module; the system header licenses none of it (9.2), so another module calls a function the owner exports, or has no way in. Never owned &lt;-&gt; owned. No runtime cost beyond the base either way. Outside the owner module nothing makes one: no as, no literal, no arithmetic (4); bytes read out as a record carry its distinct fields still. Zero is the exception, made by zeroed storage and by no act: a sealed type's zero stands everywhere (4), an owned type's is none (4.4).</li>
+<li>a writable slice -&gt; owned []t: the mint of an owned slice, which has no owner module, so a system module's (9.2); never out of a view or a read-only place.</li>
 <li>A conversion of a view yields a view.</li>
-<li>Rejected: cast to a union subtype; a non-null pointer except from address or a same-base ^t; a cast to the operand's own type (an alias counts as the same type; an untyped literal is not yet typed, so 0 as byte is fine). Narrowing is only by guard / when.</li>
+<li>Rejected: cast to a union subtype; a ^t except from pointer or a same-base ^t; any cast to or from a relaxed ^t, either form (4.4); a cast to the operand's own type (an alias counts as the same type; an untyped literal is not yet typed, so 0 as byte is fine). Narrowing is only by guard / when.</li>
 </ul>
-<p>Implicit (assignment, argument, comparison):</p>
+<p>Implicit (assignment, argument, result, operand):</p>
 <ul>
-<li>integer literal, or an expression of untyped constants only (3), -&gt; the integer type it meets (never address, never affine). Bare, it defaults to int.</li>
+<li>widening, every value kept: byte -&gt; hword -&gt; word -&gt; dword, byte, hword and word -&gt; int, a plain index -&gt; int. A narrow value is held zero-extended (4.1), so it costs nothing. Never int -&gt; a bit type, never dword &lt;-&gt; int, never into or out of a distinct or owned type: those take as. A bit field b[i:j] is of b's type and widens as it does.</li>
+<li>integer literal, or an expression of untyped constants only (3), -&gt; the integer type it meets (never pointer; a distinct or owned type in its own module only, 4). Bare, it defaults to int.</li>
 <li>[n]t -&gt; []t where a slice is required.</li>
 <li>none -&gt; ^t|none; ^t -&gt; ^t|none.</li>
-<li>address &lt;-&gt; any pointer (typing assertion only).</li>
+<li>^t -&gt; relaxed ^t; ^t|none, relaxed ^t or none -&gt; relaxed ^t|none (4.4): a copy, the owner untouched. Never back to an owner or a pointer.</li>
+<li>^t or ^t|none -&gt; pointer.</li>
+<li>pointer -&gt; ^t or ^t|none: a typing assertion, its pointee's leaves unborn (5.1); in a system module only (9.2).</li>
+<li>owned []t -&gt; pointer, to a from parameter only: the data word goes, the slice given up, left empty (heap.release from s); an empty one gives 0, which a release takes for nothing, as ^t|none's none.</li>
 <li>[]t -&gt; const []t.</li>
 <li>u.v -&gt; u in argument position.</li>
-<li>Value-to-union lift, arguments only: parameter of a liftable union u, argument not u or a subtype. Variant chosen by exact field type first, then by implicit convertibility (literal -&gt; integer, [n]t -&gt; []t). A bare literal is int first. Zero or several matches at one level is an error; lifting into a non-liftable union is an error. A temporary {tag, payload} is built at the call site and passed by reference.</li>
 </ul>
 <h2 id="7-statements">7. Statements</h2>
 <ul>
-<li>Simple statements (expr, return, defer, raise, break, continue, guard, with) end in ;. if, when, for end at their } with no ;. Braces are never elided. A function body's } is distinct from its last statement's.</li>
-<li>An ifexpr used as an expression statement ends in ;.</li>
+<li>Simple statements (expr, return, defer, raise, break, continue, guard, ensure, assert, with) end in ;. if, when, for end at their } with no ;. Braces are never elided. A function body's } is distinct from its last statement's.</li>
+<li>An ifexpr or whenexpr inside an expression statement ends in ;.</li>
 </ul>
 <h3>7.1 Assignment</h3>
 <ul>
 <li>An expression yielding the RHS; no chaining.</li>
 <li>LHS: variable, or a place by index, field, deref, bit field.</li>
-<li>Arrays are not assignable whole. A slice assignment copies {data, count}. += and -= are for scalars.</li>
-<li>A record takes a record expression, r = {f: v, g: {h: w}}: named fields, any order, once each; nested braces for a record field; no array or union field. Each field is stored as r.f = v, left to right. Left out is zero. Every field holding a leaf (5.1) is given.</li>
+<li>A slice assignment copies {data, count}. += and -= are for scalars.</li>
+<li>A record or an array is assigned whole from a born place of its type (a record of the same declaration, an array of the same length and element type): its bytes copied, the place born by it, as by a record expression. One holding an owner moves (4.4). With a leaf the source dies as a from argument does (8.1), a binding this function owns or p^, not across a loop back-edge, and a part never moves out alone. With none — a record or an array whose owners are all optional — the source is zeroed, alive and all none, a place this function or its module writes; a borrowed one (a plain or to parameter, a with alias, anything reached through a borrowed pointer) gives nothing up. A constant is not copied whole (3.2); a union as 4.5 says, its variant expression too.</li>
+<li>The slices it holds carry their frame and borrows (4.2) into the place, under the region rule; a moved owner's borrowers borrow the place. None comes out of a read-only place as a []t: copying a plain parameter holding one is rejected.</li>
+<li>A record takes a record expression, r = {f: v, g: {h: w}}: named fields, any order, once each; nested braces for a record field, a variant expression for a union one (4.5); no array field. Each field is stored as r.f = v, left to right. Left out is zero. Every field holding a leaf (5.1) is given.</li>
 <li>A field may be built in place by a call with a hole, f: (make into, x): an into with no argument after it is the field. One hole per entry, outside any branch; the call returns nothing. This is how a record field is given other than by nested braces.</li>
 <li>A call with arguments as a value is parenthesised when an entry follows: its list would take the entry.</li>
 <li>Only as the RHS of =: no operand, no temporary. The place is a whole binding, p^ of a born ^rec, or a born part; never a part of an unborn record.</li>
+<li>A record pattern is its mirror, {f: x, g: {h: y}} = r: a record born whole dies whole. Named fields, any order, once each; nested braces open a record field, or it goes whole into a local of its type (its bytes copied); no array or union field. Each field is stored as x = r.f would be, left to right, into a whole local, which it births: out of a read-only record (a plain parameter) a slice is a view, and what the field's slices view and borrow (4.2) the local carries on. Every field holding an owner (4.3) is named: nothing the record owns is lost, and what borrowed the record borrows the locals its owners went to.</li>
+<li>The record is a born binding or p^, never a part. Holding an owner it moves (4.4): with a leaf it dies as a from argument does (8.1), a binding this function owns, not across a loop back-edge, and p^ leaves its storage, which release from p gives back; with none it is zeroed whole once its fields are out, alive. A record holding no owner is only read.</li>
+<li>A non-optional owner field leaves its record only so, all at once: no from of r.f or p^.f, no move of one by = (4.4). An optional one moves out alone, by = or from, leaving none in it and the record whole. —— close fn (from a archive) + pack var handle file.id, base int final mb pointer { {handle: handle, m: {base: base}} = a; file.close from handle; mb = base as pointer; heap.release from mb; } ——</li>
 </ul>
 <h3>7.2 Calls</h3>
 <ul>
 <li>Arguments follow the callee without parentheses; the list ends at the first token that is not a comma, an argument marker, or an atom start (literal, qualident, fn, &quot;(&quot;).</li>
 <li>An argument is an atom plus non-call postfixes: f a + b is (f a) + b; f a[i], f a.x.y, f a^.x pass the place. Composite arguments are parenthesised.</li>
 <li>Arguments are evaluated left to right before the call.</li>
-<li>A bare function designator is always a zero-argument call, except as the LHS of an assignment or a var/into argument. A function value is written fn d.</li>
-<li>Callable: a named function, or any value of function type — a variable, a parameter, a field, an element, a pointee. A bare designator of function type is a call wherever it stands (r.f a, b; fs[i] 3; p^.step); its value is fn d.</li>
+<li>A bare function designator is always a zero-argument call, except as the LHS of an assignment or a to/into argument. A function value is written fn d.</li>
+<li>Callable: a named function, or any value of function type — a variable, a parameter, a field, an element, a pointee. A bare designator of function type is a call wherever it stands (r.f a, b; fs[i] 3; p^.step); its value is fn d. An fn|none (...) is no function type: guard first (7.5).</li>
 <li>Marker must match the parameter kind (see 8.1).</li>
-<li>Calling a raising function contributes its failures to the caller.</li>
+<li>Calling a raising function contributes its faults to the caller.</li>
+<li>A do parameter's argument (8.10) comes after the ordinary ones: a block, do names { stmts }, with no comma before it; or fn d (a function's value) or a do parameter passed on, each after a comma. A call takes several blocks: each 3 do k { t += k; } do k { u -= k; }.</li>
 </ul>
 <h3>7.3 If</h3>
 <ul>
 <li>Condition is bool; every branch is braced; else-if chains.</li>
-<li>As an expression it needs else; all branches yield one type; a branch yields its last statement's value.</li>
+<li>As an expression it needs else; all branches yield one type; a branch yields its last statement's value. A branch ending in return, raise, break, continue or an endless for yields nothing and fits any; a slice and its view meet in the view. A borrowed branch makes the value borrowed (4.4).</li>
+<li>As a statement it yields the branches' value when they agree (an else present), so an if can end a body (8).</li>
 </ul>
 <h3>7.4 When</h3>
 <ul>
 <li>Scrutinee evaluated once: int, a bit type, enum, or union.</li>
-<li>Labels are compile-time values of the scrutinee type: enum -&gt; its variants or constants of it; others -&gt; integer/hex literals and integer constants, byte also characters. A typed constant matches only its own type. On byte, hword, word a label must fit the width. Labels distinct.</li>
+<li>Labels are compile-time values of the scrutinee type: enum -&gt; its variants or constants of it, an e|none's none too; others -&gt; integer/hex literals and integer constants, byte also characters. A typed constant matches only its own type. On byte, hword, word a label must fit the width. Labels distinct.</li>
 <li>First matching case runs; no fallthrough; no empty case body; shared labels use one comma list. * else is last.</li>
-<li>Enum: exhaustive or else, otherwise rejected. Other integer types: unmatched without else does nothing.</li>
-<li>Union: scrutinee must be a plain variable (local, parameter, module var); each label is one subtype u.v, narrowing the variable for that case; exhaustive or else; in else it stays u.</li>
+<li>Enum: exhaustive (each variant, and none of an e|none) or else, otherwise rejected. Other integer types: unmatched without else does nothing.</li>
+<li>Union: scrutinee must be a plain variable (local, parameter, module var); each label is one subtype u.v, narrowing the variable for that case, or none of a u|none; exhaustive (each variant, and none of a u|none) or else; in else it stays its type.</li>
 <li>Every case starts with *.</li>
+<li>As an expression it yields the cases' value, as if's branches do (7.3): every way covered (an else, or each variant of an enum or union), all cases one type, a case its last statement's value; otherwise rejected. As a statement it yields that value when there is one, so a when can end a body (8), an inline one's too (8.2).</li>
 </ul>
-<h3>7.5 Guard</h3>
+<h3>7.5 Guard, ensure and assert</h3>
 <ul>
-<li>guard x u.v | escape; narrows union x to u.v for the rest of the block, else takes the escape.</li>
-<li>guard p | escape; narrows ^t|none p to ^t. p must be live (guarding a moved-dead optional is rejected).</li>
-<li>escape: return arg, raise f.kind (failure must be in the ! clause), break or continue (inside a loop only).</li>
-<li>Narrowing ends with the block, or when x is assigned a value of its declared type.</li>
+<li>guard x t | escape: the type x narrows to is always written.</li>
+<li>guard x u.v | escape; narrows union x (u or u|none) to u.v for the rest of the block, else takes the escape.</li>
+<li>guard x u | escape; narrows u|none x to u, and guard x e | escape; e|none x to the enum e (exactly x's type without none), escaping at none.</li>
+<li>guard p ^t | escape; narrows ^t|none p to ^t (it must be exactly p's pointer without none). A move out of p ends the narrowing (4.4).</li>
+<li>guard x h | escape; narrows h|none x to the owned h (exactly x's type without none), escaping at none; a move out of x ends it, as for p above.</li>
+<li>guard f fn (...) | escape; narrows fn|none (...) f to the function type (exactly f's type without none, an alias of it too), escaping at none: f is callable for the rest of the block, until assigned its optional type again.</li>
+<li>guard w relaxed ^t | escape; narrows relaxed ^t|none w to relaxed ^t (exactly w's type without none), escaping at none: w is dereferenced for the rest of the block, until assigned its optional type again.</li>
+<li>A guard's narrowing ended inside a loop that it stood before — its optional assigned, a move out of it — is refused (loop): the next pass would read it narrowed. Guard inside the loop instead. (An index's promotion has its own rule, 4.7.)</li>
+<li>guard i [into a] | escape; narrows an int i to [into a], escaping unless 0 &lt;= i &lt; n (one unsigned compare, so -1 escapes too); guard i [into m.pts] against a slice field of an anchored record (4.7), its length read at the test. Only an int binding is promoted. Assigning anything but a value of the index type ends the narrowing, and so does += or -= on a promoted int. No index narrowing holds in an on handler, which may be entered before the guard ran.</li>
+<li>ensure c | escape; c is bool: the escape where c is false, on past it where c is true — if not c { escape; }, word for word. Nothing is narrowed: ensure k &lt; n leaves k an int, as guard k [into a] would not.</li>
+<li>escape: return expr (the return statement, 7.7), raise f.kind (fault must be in the ! clause), break or continue (inside a loop only).</li>
+<li>No escape, a ; alone (guard x t; ensure c;): the raise of the kind the form stands for, of the fault of the import named contract (core/contract), as if | raise contract.k were written there: ensure raises violated, a guard of a pointer, a handle, a function, a relaxed pointer, an e|none or a u|none null_value, of an index out_of_range, of a union's variant wrong_variant. The module imports contract and the clause names it, as for a raise written out; the compiler knows the kinds by their place in contract's list, not by name.</li>
+<li>assert c; c is bool: what the function believes of its own values, which only its own error breaks — checked or not as its module is (a loader's choice, made while it runs, see almo.moff 7), the program the same either way. Checked, it is ensure c | raise contract.assertion_failed; (the fifth kind): the fault on its way as any raise's, defers run, a handler there, the clause naming contract, its owners consumed as at any raise (7.8). Unchecked, nothing of it runs: where it stands one word, a nop, its test compiled past the function's ret, where the nop's replacement jumps when the module is checked — read there in the scope it stood in, its narrowings with it. No escape is written; not in an inline body (8.2). At the prompt — a line's, a definition's — and in a module's body, always checked, in place. A condition is the module's own belief, not the caller's: a precondition the caller can break is a guard's or an ensure's, always checked, or a type's (4.7, 4.3).</li>
+<li>Narrowing ends with the block, or when x is assigned a value of its declared type — by =, or handed over as a to or into argument of that type, which the callee writes as declared.</li>
+<li>Module storage is every function of the module's to write, and a callee's text is not read: its effects clause (8.7) says whether it reaches module storage. So a call to a callee whose type holds a clause — by name, through a value, an inline body — is a to argument of every module variable: a narrowing of one to its non-none form (^t, h, a function value, a relaxed ^t) ends there, as it would at the argument, and the binding is its declared type again. A callee without a clause, a pure function too, reaches none and ends nothing; at the prompt, whose functions carry no clause, every call counts. A narrowing from before a loop does not survive such a call inside it: the loop's earlier text was compiled on it, so the call is refused; guard inside the loop. A module final is fixed (5.2): that narrowing stands; a module union's ends, as any assigned whole (4.5). A local is this function's alone: its narrowing ends only by this text. To hold a module owner across a call, take it out first (4.4): q = p leaves p none, q is the function's to guard and use, and p = q puts it back.</li>
 </ul>
 <h3>7.6 For</h3>
 <ul>
 <li>for [cond [; step]] { }: no cond = infinite. step runs after the body and is continue's target. break and continue only inside a loop.</li>
 <li>A for with no cond and no break of its own (a guard escape included; a nested loop's does not count) never falls out: as a body's last statement it is no fall-through (8).</li>
-<li>for with n = seed; advance { }: seed and advance are ^t or ^t|none; stops at none. n is a body-scoped mutable alias of the pointee, not addressable. Seed once; advance after each iteration (continue target). Both are non-consuming reborrows. Walking a moved-dead list is rejected.</li>
+<li>for guard k [into a] [; step] { }: the guard of 7.5 is the loop's condition. Each round tests k and leaves the loop when it would escape; in the body k is the index; the step runs after the body, k as declared again, and is continue's target. One test both bounds the loop and promotes k: —— k = 0; for guard k [into line]; k += 1 { l[k] = ' '; } ——</li>
+<li>for with n = seed; advance { }: seed and advance are ^t or ^t|none, relaxed or not; stops at none. n is a body-scoped mutable alias of the pointee, not addressable. Seed once; advance after each iteration (continue target). Both are non-consuming reborrows. A list moved out of is none and walks nothing.</li>
 </ul>
 <h3>7.7 Return</h3>
 <ul>
@@ -320,21 +415,27 @@ assign      =  +=  -=              (non-chaining)
 </ul>
 <h3>7.8 Defer</h3>
 <ul>
-<li>Registers an expression run at return or failure propagation, LIFO. At most 8 per function.</li>
-<li>A deferred expression may not raise. The carried failure is invisible to it and restored after.</li>
+<li>Registers an expression run at return or fault propagation, LIFO. At most 8 per function. The expression is a call or a value: defer! fault.note &quot;file {path}&quot;;</li>
+<li>A deferred expression may not raise. The carried fault is invisible to it and restored after.</li>
 <li>A from argument in a defer consumes at each exit, not at the defer; moving the owner before an exit is a use after death.</li>
-<li>Defers run after an implicit result is computed and must not disturb it.</li>
+<li>Defers run after an implicit result is computed and must not disturb it. At a normal exit the hand-back comes first: the into parameters and the owner returned are the caller's, so a defer that uses one — a from above all — is a use after the hand-back and is rejected. A fault exit hands nothing back; a function that never returns normally may release what it was to construct.</li>
+<li>defer! expr; registers like a defer but replays on a fault exit only: at a raise and after a raising call, never at return or fall-through. The ! is a fault clause's, written against the word: apart, defer ! file.close reads as a clause naming file. A fault exit hands nothing back, so it may consume the owner returned or an into parameter — release on fault, hand back on success: —— s = heap.claim_many byte, n; defer! heap.release from s; fill h, to (s as []byte); &nbsp; &nbsp;— may raise: s is released s; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; — handed back: the defer is skipped —— In a handler those owners are dead, the replay having preceded the dispatch: a leaf's unusable as ever, a leaf-free one moved out whole and reading as none. A defer! whose owner has since died — moved, handed to a from argument — is retired: nothing is left for it to release, and later fault exits skip it. Not in a module's body.</li>
+<li>A fault exit loses what it leaves alive: at a raise, and at a call that may raise, every born owner the function holds — a local, a from or into parameter — must be consumed by a registered defer or defer! (owner lost on fault). A leaf-free owner (4.4), valid none, counts from a store into it or a part of it until it is consumed whole. A from argument of the raising call itself is the callee's already. Handlers are no cover: a handler may be entered before the owner's birth, so it cannot release it (7.9). Dropping a live owner at a normal exit stays allowed (4.4): the function finished, and the drop is its author's.</li>
+<li>In a module's body (9.1) a defer stands in the outermost sequence and names no local: the body's normal end runs none, and they are the module's teardown.</li>
+<li>What a fault leaves for a report costs nothing until a raise. A raise records itself in the running fiber — its site and the frame it was raised in — and empties the fiber's note; a raise in a handler, going on with the fault it handles, keeps the note. On a fault's way out the defers run below the frames the fault left, so they outlive the defers' calls: the frames can be walked from the record where the fault ends unhandled. A defer! adds what its frame knows to the note, as text (core/fault); a fault an assembly body raises records nothing.</li>
 </ul>
-<h3>7.9 Failures</h3>
+<h3>7.9 Faults</h3>
 <ul>
-<li>f failure { k1, k2, ... }: closed, mandatory kind list. The name comes first, as a type's does; failure follows it. g failure as f: alias, same failure and kinds, no own list. Module-local, exported before ..., named m.f from outside. No predeclared failures.</li>
-<li>raise f.k; / raise m.f.k; names a kind (a bare failure is an error); abandons the function after replaying defers.</li>
-<li>Exact clause: the compiler computes the escaping set (raises add kinds' failures, calls add callees' declared failures, handlers remove what they discharge, handler bodies may add). A failure escaping but not declared, or declared but not escaping, is an error. No failures = no clause; a bare ! is a syntax error.</li>
-<li>The unnamed failure joins the set only via calls of open functions (or an asm body's trusted clause); never via raise. Exactness applies to it too.</li>
-<li>Handlers stand at the end of a body, sharing its }. on ref | ref ...: stmts; ref is a failure (all kinds) or a kind. Kind handlers before a failure handler of the same failure win for their kind. Handling every kind individually discharges the failure. A handler runs in the function's frame; completing it is a normal return. A failure raised in a handler body propagates (not caught by siblings).</li>
-<li>on ...: discharges everything, named and unnamed; must be last; cannot be mixed with names. Named handlers never discharge the unnamed failure.</li>
+<li>fault { k1, k2, ... }: the module's fault, at module scope; a closed, mandatory kind list. A module declares at most one. It is no name of the module but its slot, as its imports are, and it goes by the module's name: in bytes, ! bytes and bytes.k; from an importer, bytes and bytes.k alike (the prompt is repl). Where a fault is named, a module's own name is its own fault, even where a name of the module is spelled the same. Naming a module without a fault, a name that is not a module, or the word fault itself, is an error. Exported before ..., private after it. No predeclared faults: the fault a guard's short form raises is an import's, contract (7.5). At the prompt an identical redeclaration does nothing; another kind list is an error.</li>
+<li>The kinds are names of the module: no other name the module binds (a function, variable, constant, type, import, another kind) may share one, before or after the declaration, so file.k and file.x never name two things. A kind is no value; it is named only as m.k where a fault is.</li>
+<li>fault as m: the module's fault is m's, the same fault and kinds under this module's name too, no list of its own; either name raises, declares and handles it.</li>
+<li>raise m.k; names a kind (a bare fault is an error); abandons the function after replaying defers.</li>
+<li>Exact clause: the compiler computes the escaping set (raises add kinds' faults, calls add callees' declared faults, handlers remove what they discharge, handler bodies may add). A fault escaping but not declared, or declared but not escaping, is an error. No faults = no clause; a bare ! is a syntax error.</li>
+<li>The unnamed fault joins the set only via calls of open functions (or an asm body's trusted clause); never via raise. Exactness applies to it too.</li>
+<li>Handlers stand at the end of a body, sharing its }. on ref | ref ...: stmts; ref is a fault (all kinds) or a kind. Kind handlers before a fault handler of the same fault win for their kind. Handling every kind individually discharges the fault. A handler runs in the function's frame; completing it is a normal return. A fault raised in a handler body propagates (not caught by siblings).</li>
+<li>on ...: discharges everything, named and unnamed; must be last; cannot be mixed with names. Named handlers never discharge the unnamed fault.</li>
 <li>on ... with f: binds f, read-only, scoped to the handler, of type mirror.fault_kind (10.1). Only the unnamed handler binds.</li>
-<li>Representation: 32-bit word, failure number in the high 16 bits (from 1, in first-declaration order across the program, not stable), kind number in the low 16 (from 1). 0 = no failure. Kind test = word compare, failure test = shift + compare.</li>
+<li>Representation: 32-bit word, fault number in the high 16 bits (from 1, in first-declaration order across the program, not stable), kind number in the low 16 (from 1). 0 = no fault. Kind test = word compare, fault test = shift + compare.</li>
 </ul>
 <h3>7.10 With</h3>
 <ul>
@@ -342,32 +443,34 @@ assign      =  +=  -=              (non-chaining)
 <li>Designator: a variable plus index/field/deref; not a literal, call, operator expression or subrange.</li>
 <li>While n is live, any designator overlapping its place (same element, part, whole, same array with a non-literal index) and a second with over it are rejected. Disjoint places stay usable.</li>
 <li>n is writable exactly when the designator is.</li>
-<li>guard and when narrow n like any binding (the way to narrow a union element).</li>
+<li>guard and when narrow n like any binding (the way to narrow a u|none element).</li>
+<li>The designator is never rooted at a module variable: a module variable is every function of the module's to write (7.5), so no alias of this function's could outlive a call into one. Name its parts afresh, or copy a slice of it into a final and index that (4.7). A for with seed may be one: its name locks the walk without an alias and is the body's own (7.6).</li>
 </ul>
 <h2 id="8-functions">8. Functions</h2>
 <ul>
-<li>name fn signature (name inline fn for an inline one), then any number of var/final local clauses, then a body or an asm body. ... instead marks a deferred definition (no locals, no inline); as m.f makes an alias.</li>
+<li>name fn signature (name inline fn for an inline one, name pure fn or name inline pure fn for a pure one), then any number of var/final local clauses, then a body or an asm body. ... instead marks a deferred definition (no locals, no inline); as m.f makes an alias.</li>
 <li>At the prompt name fn also starts a call passing a function value (apply fn double, 3). It is a definition when ( follows fn: a signature opens with its parameters.</li>
 <li>Locals: frame, natural alignment, zeroed by the prologue; at most 64 (implementation limit).</li>
 <li>Implicit return: when the body falls through, its trailing expression statement is the result; it must convert to the return type and obeys the frame and alias rules like return. Every into parameter must be born on fall-through too. A body ending in raise, break, continue or an endless for (7.6) does not fall through.</li>
-<li>No aggregate (array, record, slice, union) returned by value except a slice; use var or into otherwise.</li>
+<li>No aggregate (array, record, slice, union) returned by value except a slice; use to or into otherwise.</li>
+<li>Code: a function that calls nothing keeps no frame while it needs no slot. One whose body is one call — the call its last word, its result the function's as it comes, words in a line before it, no slot, no to or into scalar, no defer — keeps none either: its names stay in the a registers and the call is a jump, the callee returning to the function's caller. Such a function is not among a fault's frames (7.8).</li>
 </ul>
 <h3>8.1 Parameters</h3>
 <ul>
-<li>Scalars (bool, integers, double, pointers, address) by value; aggregates (arrays, records, slices, unions) by reference whatever the marker.</li>
-<li>Plain: immutable binding; aggregates unwritable; a slice (or one read out of an aggregate parameter) is a view; a pointer is a borrow. Takes views and literals.</li>
-<li>var: inout; the argument is a writable lvalue marked var and fully born. A var []t also takes a writable slice value (subrange, call result) via a temporary. A var pointer is a borrow; the callee may store a new owner into it or take its optional value with null.</li>
-<li>into: out; unborn in the callee, must be born before any normal return, not read first. The argument need not be born and is born after the call. A second into on a born final is rejected.</li>
-<li>from: consumes. Argument born on entry, dead after the call for the rest of the sequence and all following paths. Only for a type with a leaf to consume (^t, address, affine, or a record holding one); not for a slice. A ^rec passed to a from address parameter need not have its leaves born. The root binding must be owned (local, into/from parameter). No consumption across a loop back-edge unless born in that loop.</li>
-<li>One marker per parameter (var, into, from or ...). The call-site marker must equal the parameter's; var/into/from need a writable lvalue.</li>
-<li>Writing through a pointer parameter (p^ = .., var p^) is allowed; only rebinding is barred.</li>
-<li>Argument overlap: no two arguments of one call may overlap when either may be written (var, into, from, or a plain ^t). Scalar arguments are copies and never overlap. A nested call completes before the outer.</li>
-<li>Variadic: last parameter ...t, type []t, immutable. t: scalars, pointers, address, slices, or a liftable union; not record, array, enum, non-liftable union. Call forms: direct (one trailing []t or [n]t argument passed as is) or pack (zero or more t-compatible arguments stored left to right into a caller-frame array; empty pack = count 0, data none). With a liftable union t each slot is lifted. Calls through a function value always take the slice form.</li>
+<li>Scalars (bool, integers, double, ^t, pointer) by value; aggregates (arrays, records, slices, unions) by reference whatever the marker — except a slice, which travels as its register pair.</li>
+<li>Plain: immutable binding; aggregates unwritable; a slice (or one read out of an aggregate parameter) is a view; a ^t is a borrow. Takes views and literals.</li>
+<li>to: inout; the argument is a writable lvalue marked to and fully born. A to []t also takes a writable slice value (subrange, call result). A to slice is lent: the callee writes its items, and may lend it on as to, whole or in part, but never rebinds it — not assigned, not passed as into; it is born on entry, and its pair is the caller's, untouched by the call. A function that hands back another slice takes it into or returns it. A to ^t is a borrow; the callee may store a new owner into it or take its optional value out, leaving none.</li>
+<li>into: out; unborn in the callee, must be born before any normal return, not read first, and not used by a defer (7.8: handed back before the defers run) — when its type has a leaf or an owner (5.1); one whose zero is a value (an integer, a slice, a record of them) arrives as the caller's argument is, born. The argument need not be born and is born after the call. A second into on a born final is rejected.</li>
+<li>from: a move (4.4) into the callee. Argument born on entry. Only for an owner: ^t, pointer, owned, ^t|none, h|none, or a record or an array holding one; not for a plain slice (an owned one is an owner with none, 4.1). With a leaf the argument is dead after the call for the rest of the sequence and all following paths: the root binding is owned (local, into/from parameter), the argument is the binding or its pointee, never a field or an element (a record gives its owners up whole, 7.1), and no consumption crosses a loop back-edge unless born in that loop. With none it is nulled after the call, whether or not the callee faulted, and stays alive: any place it may be taken from by = (4.4), a field or an element too, in a loop too. A from pointer parameter takes a ^t or an owned slice, which gives up its storage untyped: a ^rec passed to one need not have its leaves born.</li>
+<li>One marker per parameter (to, into, from or ...). The call-site marker must equal the parameter's; to/into/from need a writable lvalue.</li>
+<li>Writing through a ^t parameter (p^ = .., to p^) is allowed; only rebinding is barred.</li>
+<li>Argument overlap: no two arguments of one call may overlap when either may be written (to, into, from, or a plain ^t). Scalar arguments are copies and never overlap. A nested call completes before the outer.</li>
+<li>Module argument: no argument that may be written is rooted at a module variable the callee reaches by name (4.4).</li>
 </ul>
 <h3>8.2 Inline functions</h3>
 <ul>
-<li>name inline fn: expanded at the call site.</li>
-<li>No locals, return, defer, raise, for, break, continue or handlers. Calls to raising functions are allowed under an exact ! clause; the fault skips the rest of the copy into the caller. May be open.</li>
+<li>name inline fn: its body compiled once, where it is defined, and its words copied at each call site, its parameters where the call's arguments are.</li>
+<li>No locals, return, defer, raise, assert, for, break, continue or handlers, and no frame slot. It calls only inline functions (their words copied into its own): no other call, none through a value, and in an asm body no call, tail or j to a function — its words reach nothing outside them, and its ! clause is empty. An exported one (a prototype in the interface) reaches no module storage, string or constant block of its module either: its words are copied into other modules. Its parameters and the inline calls in it take at most 8 registers of each bank, integer and double (implementation limit). May be open.</li>
 <li>Not a value, not an alias target, not callable before its definition (no prototype use, no recursion). A prototype whose definition is inline is legal if not referenced in between (this is how one is exported).</li>
 </ul>
 <h3>8.3 Forward declarations and aliases</h3>
@@ -375,56 +478,258 @@ assign      =  +=  -=              (non-chaining)
 <li>A body-less signature binds the name with no code. A later definition with an identical signature patches it (address, frame, inline flag); a different signature replaces the binding.</li>
 <li>Interface section: prototypes only, no ... marker, no inline. Body section: forward declaration is signature + ...; a body-less signature without ... is incomplete.</li>
 <li>f fn () ! ... ... : first ... closes the clause, second defers the body.</li>
-<li>f fn sig as target: alias of an already-defined function (local or m.f); signature (result, params, markers, clause, variadic) must match exactly. No inline either side. In the interface section it re-exports an imported function.</li>
+<li>f fn sig as target: alias of an already-defined function (local or m.f); signature (result, params, markers, clause, pure) must match exactly, but for the effects, which follow 8.7: in a system module + m exactly when the target has effects, elsewhere at least the target's. The alias is bound with its own type. No inline either side. In the interface section it re-exports an imported function.</li>
 </ul>
 <h3>8.4 Assembly bodies</h3>
 <ul>
 <li>asm { ... }: passed to the RV64 assembler. li takes a 64-bit immediate or an integer constant's name, bare or m.name; so does a load or store offset, besides a local's name.</li>
 <li>call f, tail f and la rd, name reach a function (not inline), a module variable or a constant's storage (a string's bytes, an array or record constant), bare or m.name, through the same pc-relative slots as compiled code. call spends ra, so the body is framed unless naked.</li>
 <li>Labels are 0..31, referenced as nb / nf.</li>
+<li>A mnemonic's dots are underscores: fence_i, fcvt_ld. The atomics (A) are lr_d, sc_d and amoswap_d, amoadd_d, amoand_d, amoor_d, amoxor_d, amomin_d, amomax_d, amominu_d, amomaxu_d, each a _w too, each with _aq, _rl or _aqrl for its ordering: sc_d_rl t1, t2, 0(t3). The address is 0(rs1): an offset is refused (its bits are the instruction's own). A shared module's lock (8.9) is compiled code's, not an asm body's.</li>
 <li>Prologue/epilogue emitted unless the block uses neither fp nor ra and the function has no locals, no with, no by-reference parameter copies: then frameless leaf, ret appended.</li>
 <li>asm naked: always frameless, no ret appended; no locals or with.</li>
+<li>A slice parameter arrives as its (data, length) pair, whatever its marker. A to slice is lent (8.1): nothing comes back, so the body may spend the pair's registers. An into one gets the pair it arrived with back at the exit, saved in the frame around the body: an asm body writes through such a slice, never rebinds it. A naked one leaves the pair where it came itself.</li>
 <li>An asm body carries no ! clause.</li>
+<li>An asm body needs the system header (9.2). Its clause, + m or none, is its author's claim of what it reaches (8.7).</li>
 </ul>
+<h3>8.5 Type parameters</h3>
+<ul>
+<li>t type — a plain parameter of a function declaration (no marker, no ..., never in a function type) whose type is the predefined type (4.1) — takes a type at the call: heap.claim node, heap.claim_many byte, n. The argument is a type, passed as its size in bytes; the body sees t as that int.</li>
+<li>One body serves every type: nothing is instantiated, so t stands only where its size makes no difference — under ^, [] and owned [], in the parameters after it, the result, the locals and an as target. A bare t (a local, a field, [n]t, -&gt; t) is rejected, and so is reading or writing a t: p^ on a ^t, an index or a subrange of a []t — but the item below. length, passing, moving, returning, comparing and releasing are free.</li>
+<li>A do parameter's type (8.10) may take a plain a t: a place of t, which goes by its address whatever t is. The body calling the do value hands it an item of a []t, s[i] (an index of s, 4.7), its address from t's size at run time; that is the one item of a []t a body names, and not in a block of its own, where its t is out of reach. A block given for it reads a as a plain parameter of the argument's type — a read-only place, a scalar loaded from it. A function value goes to no such do type: its scalars come by value.</li>
+<li>One bare t stands: a plain parameter v t after the type parameter, a value of the type argument. The argument is a scalar of that type (a record or a slice is refused) and arrives in its register; the body reads v only to pass it on — to another function's v t, an asm one's included.</li>
+<li>The conversions over bytes take t's size at run time (6.6): []byte as []t divides the count by it, a []t's byte view multiplies. A system module types a pointer as ^t (6.6).</li>
+<li>t task — the first parameter, plain, task the predefined name (4.1) — takes a task's name at the call, passed as its code's address: the body sees t as that int. t stands bare as the result and as a from parameter, a handle of that task (8.8): scheduler.spawn driver is a driver, made of nothing a safe module writes — the bodies that answer one are a system module's assembly. t shared task takes a shared task alone (8.9), t task any.</li>
+<li>At the call every later parameter and the result read the argument's type in t's place: heap.claim node is a ^node, heap.claim_many byte, n an owned []byte. A body may pass its own t on as a type argument. The type argument is a name, or a type written out from [: [into m.pts], []byte.</li>
+<li>A ^t result is fresh storage: assigned to a local, its pointee's leaves are unborn (5.1) until it is built.</li>
+<li>Where t stands under a slice in the result, its elements come back zeroed with nothing to birth them: the argument may hold no ^t, pointer, function, owned value or index, optional or not, at any depth, and its size is above zero — unless a value of t went in (v t above): then each element is a copy of a born value, and t may be any scalar. heap.fill_many [into m.pts], n, j is the owned slice of n copies of the index j (4.7); heap.claim_many [into m.pts], n is refused. Under ^ it is a type a pointee can be born of (5.1).</li>
+</ul>
+<h3>8.6 Pure functions</h3>
+<ul>
+<li>name pure fn, name inline pure fn: a function whose result is computed from its arguments alone. pure is part of its type (4.6), so a prototype, a forward declaration and an alias state it as the definition does: f pure fn (x int) -&gt; int as m.g needs a pure m.g.</li>
+<li>The signature: no to, into or from parameter; no ^t, ^t|none, relaxed ^t, pointer or owned value at any depth in a parameter or the result (through a slice's elements, an array, a record field, a union payload). A plain aggregate or slice parameter is a read-only place already (8.1). A function-typed parameter is allowed; a type parameter too. A pure function type obeys the same rule.</li>
+<li>The body reads and writes no module variable (a final too, this module's or an imported one) and no pointer constant (3.4): not as an operand, an assignment target, a with or for with seed, a when scrutinee or a guard subject. Constants are values and stay free.</li>
+<li>It calls only pure functions: a callee by name, or a value of a pure fn type (a parameter, a field, an element). and, or, not and length are pure. A parameter of an impure function type may be held and passed on, never called.</li>
+<li>No as whose target holds a ^t, pointer or owned value: no forge, no typing, no mint. An asm body is allowed where asm is (9.2): the compiler reads no assembly, so its purity is the author's claim, as the header is.</li>
+<li>Locals, loops, defer, raise and handlers are as anywhere: a pure function may fail.</li>
+<li>A pure function has no effects clause (8.7): its asm body claims to reach nothing.</li>
+</ul>
+<h3>8.7 Effects</h3>
+<ul>
+<li>A function's effects are the system modules whose storage it may reach. The clause, after the result and before the fault clause, names them: + a + b, or + ... for every effect; no clause has none. A function without one need not be pure.</li>
+<li>An effect names a system module (9.2): this module by its own name, or one it imports, which the mention uses. ... stands alone.</li>
+<li>Effects stop at a system module's boundary. In a system module m a function has + m exactly when it reaches a module variable or a final, names a pointer constant (3.4, its own module's or an imported one), or calls a function, by name or through a value, whose type has a clause. Otherwise it has no clause. A missing + m, or one the body does not need, is an error, and so is + ....</li>
+<li>Beside + m a clause may pass on another system module's effect, which then does not stop here: + file + heap tells every caller the function allocates. An effect passed on is one some call in the body names (its callee's clause states it, or + ...); for an alias, one its target's clause names. Leaving out an effect the body reaches is not an error: the author chooses where it stops. Inside a system module calls are not checked against the caller's effects.</li>
+<li>The compiler reads no assembly, so an asm body has + m or none as its author states, by the rule above: an effect is for what the body reaches on its own — its module's state (an address into it too: a pool its words are kept in), a pointer constant or a fixed address, a csr, a fence, wfi, a hart's tp, a callee with effects. What an argument hands it reaches nothing new: comparing or copying the slices it is passed, reading or writing the bytes at an address it is given, an address and a count made a slice — none needs an effect, as a local's change needs none: the caller already holds the storage and names it to at the call. The effect is stated where the address is had. The firmware's stores (cpu) are the exception: there an address is an integer, from no constant the compiler sees, so the write itself has + cpu. Its loads change nothing and have none.</li>
+<li>Elsewhere (a safe module, the prompt) a function calls another, by name or through a value, only when the callee's effects are within its own: its clause names the system modules whose functions with a clause it calls, directly or through other safe functions. A callee with + ... is called only from + .... Such a clause may be wider than the body needs.</li>
+<li>Types. The clause is part of the function type (4.6): a prototype, a forward declaration and the definition state the same effects, in any order. A value with fewer effects stands where a type allowing more is expected, a parameter, a variable, a field, a constant's slot; the reverse is a type mismatch. A function type in a system module takes any clause: it says which values the slot accepts.</li>
+<li>An alias (8.3) is bound with its own type. In a system module it has + m exactly when its target has effects, and passes on only effects its target's clause names; elsewhere it states at least its target's.</li>
+<li>Every effect is allowed outside a function: the top level of the prompt, of a boot unit and of what mirror.run compiles (10.3), and a module's body and its teardown (9.1). So mirror.run is fn (string, into value) + ....</li>
+<li>A function value is not a call: whoever stores one where the slot's type allows its effects lets the slot's callers reach them. A system module that calls values from modules above it (a sink, a callback, a fiber's entry) gives their slot the type + ..., and has + m for the call.</li>
+<li>Not part of effects: sets or aliases of sets, a clause the compiler infers, effects of safe modules, effects granted by an import, read and write told apart.</li>
+<li>Faults are not effects: a function states them apart, in its fault clause (7.9).</li>
+</ul>
+<pre>
+system
+import system 'aldos/blockmgr, system 'aldos/heapmgr
+
+-- blockmgr's and heapmgr's effects stop here
+read fn (lba int, to dst []byte) -&gt; int + disk
+-- reaches nothing that needs an effect
+sectors fn (bytes int) -&gt; int
+
+...
+
+read fn (lba int, to dst []byte) -&gt; int + disk {
+  -- calls into blockmgr and heapmgr, which have + blockmgr
+  -- and + heapmgr
+  return blockmgr.fill lba, to dst;
+}
+
+sectors fn (bytes int) -&gt; int { return (bytes + 511) / 512; }
+</pre>
+<pre>
+import system 'aldos/disk
+
+-- a safe caller names disk alone
+first fn (to dst []byte) -&gt; int + disk { return disk.read 0, to dst; }
+</pre>
+<h3>8.8 Tasks</h3>
+<ul>
+<li>name task (params) [-&gt; type] [effects] [faults], then local clauses and a body, or a prototype, ... or nothing as for a function (8, 8.3): a task, its code the body. Its name is a type as well, a handle of one of its instances; a value of it is made only by a scheduler (a system module, below) and answers one request at a time, its body run for each.</li>
+<li>A handle is owned (4): moved by = or from, lost at a normal exit as any owner, consumed on a fault's way by a defer or a defer! (7.8). It has no leaf: zeroed storage holds its none, == and != compare it with none, and moved it is left none (4.4). It is no array element. A task's type is that of its signature, task-marked (4.6): two tasks of one signature have one.</li>
+<li>await h args: the request — h a handle read out of a place (a variable, a parameter, a field, an element), the arguments as a call's (7.2) — the caller waiting until the body has answered; a value as a call is, or a statement. A handle is called only so: h alone is its value, and a task's name is called nowhere and is no value (fn d), only a type and a t task argument. Not in a module's body (9.1).</li>
+<li>The request travels as any call's arguments: a scalar by value, an aggregate by reference, a to or into one back as the call has it, the result in its register, a raised fault the caller's as for any call. What the body reads through a parameter is the caller's, lent for the request (4.2: the request rule).</li>
+<li>The body's locals are its instance's statics: zero as it is made, each request finding them as the last one left them. A zero is a value of each: no final, and no type with a leaf (5.1) — an integer, a slice, an array, ^t|none, an owned slice, a handle, a record of them stand. An owner with none (4.4) is held for good, never lost at the body's exit. A static keeps nothing of the request; what a request needs for itself is a function's locals, the body calling it.</li>
+<li>Under the scheduler's own rules (aldos/scheduler): spawn t, spawn_on t, stack make an instance — none when there is no room — and kill t, from h strikes it off. The compiler knows no scheduler: a task's body is compiled as a function whose prologue zeroes no slot, called at the same frame top each time (its frame the statics), and t task (8.5) hands a generic body its code.</li>
+<li>Race freedom: an instance's statics are reached by its body alone, the heap by owners alone (4.4), a request by its lease (4.2); module storage is a monitor whose invariant, at each wait (an await, a scheduler call), is its author's. Across harts, 8.9. —— request union read { lba int, count int, buf []byte } | write { lba int, count int, buf const []byte }</li>
+</ul>
+<p> &nbsp;driver task (to m request) + disk ! aldos
+ &nbsp; &nbsp;var busy int {
+ &nbsp; &nbsp;when m {
+ &nbsp; &nbsp;* request.read: busy = machine.disk_read m.lba, m.count, to m.buf;
+ &nbsp; &nbsp;* request.write: busy = machine.disk_write m.lba, m.count, m.buf;
+ &nbsp; &nbsp;}
+ &nbsp; &nbsp;if busy != 0 { raise aldos.operation_failed; }
+ &nbsp; &nbsp;poll;
+ &nbsp;}</p>
+<p> &nbsp;var server driver</p>
+<p> &nbsp;read fn (lba int, count int, to buf []byte) + disk ! aldos
+ &nbsp; &nbsp;var m request {
+ &nbsp; &nbsp;m = request.read {lba: lba, count: count, buf: buf};
+ &nbsp; &nbsp;await server to m;
+ &nbsp;}</p>
+<p> &nbsp;body {
+ &nbsp; &nbsp;server = scheduler.spawn driver;
+ &nbsp; &nbsp;defer scheduler.kill driver, from server;
+ &nbsp;}
+ &nbsp;——</p>
+<h3>8.9 Shared modules and tasks</h3>
+<p>Harts share nothing but shared modules. The main hart keeps
+the devices and every other module; a task another hart runs
+is a shared module's, so it reaches only its request, its
+statics and shared modules, and no two harts meet in storage
+the compiler has not locked.</p>
+<ul>
+<li>shared, the header (9.2), alone on its line or after system: a shared module, one any hart may reach. Its almo says so.</li>
+<li>A shared module's functions reach shared modules alone: an effect of any other module, the clause's or a callee's, is an error (effects), and so is + ....</li>
+<li>A shared system module holds its state under a lock: a function of it with an effect takes the module's lock for its whole body, at its entry, given back at its one exit (a fault's way too). The lock is the bss's first two words, its holder (the fiber, tp) and its depth: a fiber holding it takes it again (the module's functions calling one another). An inline function reaches no module storage and takes none; a naked asm body is its author's (8.4). No await in one (the lock held while the fiber waited): a type mismatch.</li>
+<li>A safe shared module holds no state (9), so nothing to lock: its functions await as any do — a shared task asking another hart's.</li>
+<li>A task is shared when its module is, and only then; its type says so, and a shared task's type is no other task's.</li>
+<li>t shared task (8.5): the one parameter that takes only a shared task — a scheduler's spawn onto another hart.</li>
+<li>Scheduling across harts, the lock's atomics (8.4) and a hart's own fibers are the scheduler's and the firmware's; the compiler proves where the storage is reached from. —— shared import system 'core/heap</li>
+</ul>
+<p> &nbsp;— runs on any hart: its request, its statics and the heap
+ &nbsp;room task (n int) -&gt; bool + heap
+ &nbsp;...</p>
+<p> &nbsp;room task (n int) -&gt; bool + heap
+ &nbsp; &nbsp;var asked int {
+ &nbsp; &nbsp;asked += 1;
+ &nbsp; &nbsp;return (heap.available) &gt;= n;
+ &nbsp;}
+ &nbsp;——</p>
+<h3>8.10 Blocks</h3>
+<ul>
+<li>A block, do a, b { stmts }, is a do parameter's argument (7.2): a function without a name compiled where it stands, its parameters a, b typed and marked by the do type's in turn (a marked one written bare, as in the type: do k { ... }; none at all for do () as do { ... }), its result the do type's, from its last expression statement as a function's (8). A parameter of the callee's type parameter takes the type argument's type there (8.5).</li>
+<li>Its home is the function it stands in. It reaches the home's parameters and locals, as they are where the call stands: each must be born (5.1) there; the home's guards (7.5) are in force in it; a module var's end at it, as at a call. It writes what the home may write, but no name a guard narrowed (loop: the block may run again with the guard gone), and rebinds no slice or anchored record of the home that an index of the home's is anchored at (loop: the index would outlive it). A home's name keeps no view of the block's parameters, which are the callee's, gone past the pass (escape); one of the home's frame it keeps, and the home then returns it no more than its own.</li>
+<li>It has the home's purity, effects and faults: what it raises goes out through the call, to the home's handlers or its clause (7.9). A function calling a do value — of a parameter — raises anything the block of any caller may: it has no handler (on) of its own, and its own clause names only what it raises itself. Its defers run as ever.</li>
+<li>No local (var), defer, on or nested block in a block; no await. It calls functions and asserts (7.5) as any body.</li>
+<li>Its ways out: return x ends the pass with x, the block's result, as a function's return (7.7) — the block returns to the callee, which goes on; return none in a block with no result. Outside a loop of its own (in one they are the loop's): continue ends the pass too (a block with no result only); break ends the call that took the block, the home going on past it (a call with no result only). A break leaves through the callees as a fault does, their defers run — a defer! too: the callee did not finish — and no handler sees it (a callee of a do value has none). Nothing in a block returns from its home: it writes a name of the home and breaks. guard k [into s] | return false;, ensure c | continue;, ensure c | break; read so too.</li>
+<li>A do value is called as a function value is, and passed on as fn v to a do parameter of the same type — never stored, assigned, returned, compared or converted to fn: it cannot outlive the call that took it.</li>
+<li>Argument overlap (8.1) covers the names a block reaches: none may overlap a written argument before it in the call. A block or function value reaching module storage (or at the prompt) takes no written argument before it rooted at a module variable.</li>
+<li>Code: the block's descriptor — one word, its entry — is a slot of the home's frame; the names it reaches are the home's frame's, a register's stored at a slot around the call. The descriptor's address is the do value's: a call of it loads the entry and passes the address in the a register past the parameters, through which the block reaches its home. A block that calls nothing has no frame; one whose body is one call, the call its last word, has none either and jumps to its callee, as a function does (8); any other takes its home's frame — ra and the caller's s0 kept in two words past the descriptor, s0 the home's for the pass, what it saves in the home's slots — so a fault's frames (7.8) read from a block or below it go from the block's callee to the home, the function that took the block not among them. A break is -1 in s11 (a fault's word is positive); the call that took the block lands it: max s11, s11, zero.</li>
+</ul>
+<p> &nbsp;——
+ &nbsp;less do (a entry, b entry) -&gt; bool</p>
+<p> &nbsp;sort fn (to v []entry, before less) ...</p>
+<p> &nbsp;by_key fn (to v []entry, top int) {
+ &nbsp; &nbsp;sort to v do a, b { and (a.key &lt; b.key), (a.key &lt; top); }
+ &nbsp;}</p>
+<p> &nbsp;each fn (n int, visit do (k int))
+ &nbsp; &nbsp;var i int {
+ &nbsp; &nbsp;for i &lt; n; i += 1 { visit i; }
+ &nbsp;}</p>
+<p> &nbsp;— the index of the first of s's items, or -1
+ &nbsp;least fn (t type, s []t, before do (a t, b t) -&gt; bool) -&gt; int
+ &nbsp; &nbsp;var i int, m int {
+ &nbsp; &nbsp;guard m [into s] | return -1;
+ &nbsp; &nbsp;i = 1;
+ &nbsp; &nbsp;for i &lt; (length s); i += 1 {
+ &nbsp; &nbsp; &nbsp;guard i [into s] | break;
+ &nbsp; &nbsp; &nbsp;if before s[i], s[m] { m = i; }
+ &nbsp; &nbsp;}
+ &nbsp; &nbsp;m;
+ &nbsp;}
+ &nbsp;— least entry, rows do a, b { a.key &lt; b.key; }</p>
+<p> &nbsp;total fn (n int) -&gt; int
+ &nbsp; &nbsp;var t int {
+ &nbsp; &nbsp;each n do k { t += k; }
+ &nbsp; &nbsp;t;
+ &nbsp;}</p>
+<p> &nbsp;— the first index whose square passes limit, or -1
+ &nbsp;first_over fn (n int, limit int) -&gt; int
+ &nbsp; &nbsp;var found int {
+ &nbsp; &nbsp;found = -1;
+ &nbsp; &nbsp;each n do k {
+ &nbsp; &nbsp; &nbsp;ensure k * k &gt; limit | continue;
+ &nbsp; &nbsp; &nbsp;found = k;
+ &nbsp; &nbsp; &nbsp;break;
+ &nbsp; &nbsp;};
+ &nbsp; &nbsp;found;
+ &nbsp;}</p>
+<p> &nbsp;— the index of the least of s's items below top, or -1
+ &nbsp;least_below fn (s []int, top int) -&gt; int {
+ &nbsp; &nbsp;least int, s do a, b {
+ &nbsp; &nbsp; &nbsp;ensure a &lt; top | return false;
+ &nbsp; &nbsp; &nbsp;a &lt; b;
+ &nbsp; &nbsp;};
+ &nbsp;}
+ &nbsp;——</p>
 <h2 id="9-modules">9. Modules</h2>
 <ul>
-<li>Unit of compilation and namespacing. The first bare ... at module scope separates interface (public) from body (private). The interface holds declarations and prototypes only.</li>
-<li>import 'p, 'q: one list, before the first declaration, never in the body. Paths relative, no .alm, no leading /. Resolution: importer's work directory, then the library root (/a). Local name = basename; two imports with one basename collide. Modules are keyed by resolved path. Recursive imports are rejected.</li>
+<li>Unit of compilation and namespacing. The first bare ... at module scope separates interface (public) from body (private). The interface holds declarations and prototypes only, and no var or final: module variables are private.</li>
+<li>A module variable, a final and the body (9.1) are a system module's (9.2). A safe module holds no state of its own: what its functions do follows from their arguments and from the system modules it names, so importing one changes nothing, and two fibers in it cannot meet. State that outlives a call lives in a record the caller owns and passes with to, or in a system module; sealed (4.3), the record is the module's to build, read and change.</li>
+<li>import 'p, system 'q: one list, before the first declaration, never in the body. The system prefix is 9.2. Paths relative, no .alm, no leading /. Resolution: importer's work directory, then the library root (/a). Local name = basename; two imports with one basename collide. Modules are keyed by resolved path. Recursive imports are rejected.</li>
+<li>An import comes from its almo (almo.moff): the module compiled first, by itself, never inside the unit importing it. Its source stands beside its almo, the text the almo was written for: a module without its source, with a source changed since, or whose almo was written against other almos of its own imports, is no import (the source is the open text of what runs).</li>
+<li>Loading is deferred: an import resolves the file and binds the name, and the module loads at the first mention of that name (an expression, a type, a fault, a constant, an alias target, an asm operand). A module with a body (9.1) loads at its import, as its body belongs there; so does every import at the prompt. A module that fails to compile has no almo: it fails the unit that first names it, and the name stays deferred.</li>
 <li>Only the interface crosses the module boundary.</li>
+<li>A module's name is no value: it is reached only through a member, m.name.</li>
+<li>A spec, m_spec in the specs folder beside m (specs/m_spec.alm by m.alm), is an ordinary module exporting verify fn () ! contract: each check an ensure c; (7.5), raising contract.violated at the check's own line, so there is no spec module and no fault of its own. A helper that expects its subject to raise returns bool (false past the call, true in its on contract handler) and the caller ensures the result: a raise in a body with an on contract handler is that handler's. Building m in the editor (ctrl+b) verifies its spec when it has one.</li>
 <li>Prompt only: importing m also imports m_spec when that file exists (not run).</li>
 </ul>
-<h3>9.1 Setup and teardown</h3>
+<h3>9.1 Body and teardown</h3>
 <ul>
-<li>setup fn () and teardown fn (), recognised by name at module scope only: no parameters, no result, not inline, not an alias.</li>
-<li>setup runs once, after the module's imports are loaded and set up, before the importer continues. It may raise; a failure fails the import (unit rolled back, modules loaded for it torn down, no teardown for this module).</li>
-<li>teardown raises nothing; runs at reset and on rollback in reverse load order, while the code is still mapped.</li>
-<li>Neither switches fibers nor blocks.</li>
-<li>setup is where module slices, ^t, address, affine values and finals are born.</li>
+<li>body [locals] { stmts }: the module's body, at most one, in the private section of a system module (9.2). Its locals are a function's (8). It has no name: nothing calls it, aliases it or exports it.</li>
+<li>The body runs once, after the module's imports are loaded and their bodies run, before the importer continues. A fault leaving it fails the import (unit rolled back, modules loaded for it torn down). It takes no fault clause, no on handler and no return; it ends at its }.</li>
+<li>Its defers are the module's teardown: the body's normal end runs none of them, and the teardown runs them all, newest first, at reset and on rollback, in reverse load order, while the code is still mapped. A body that raises runs, at its fault exit, the defers it has passed; no teardown follows.</li>
+<li>A body's defer stands in its outermost sequence, so every one has been passed when the body ends, and names no local or with alias: at teardown the frame is gone. It raises nothing (7.8).</li>
+<li>Neither switches fibers nor blocks: no await in it (8.8).</li>
+<li>The body is where module slices, ^t, pointer, owned values and finals are born (5.1).</li>
+</ul>
+<pre>
+body {
+  machine.patch_slot firmware.slot_tick, fn tick;
+  defer machine.restore_slot firmware.slot_tick;
+}
+</pre>
+<h3>9.2 System modules and safe space</h3>
+<p>A module is a system module or a safe one:</p>
+<ul>
+<li>A system module has the header system as its first word, alone on its line but for shared after it (8.9). shared alone is a safe module's header, its licence none of the below. The header is the one licence: its body may write asm bodies (8.4), forge a pointer or type one into a ^t (6.6), name pointer (4.1), mint an owned slice (6.6), take a byte view and read bytes out as a type (6.6), name storage at an address with a pointer constant and use one (3.4), hold state (a module variable, a final, the body that seeds them: 9, 9.1), name a relaxed ^t (4.4), and its interface may hand out pointers. It licenses the machine, not another module's type: a distinct or owned value is still minted only in its own module (6.6).</li>
+<li>Every other module is safe space: none of the above. It may import a system module, as system 'path, and call what that module exports; the prefix marks the dependence and licenses nothing. A pointer a system module hands out passes through a safe module only inside an expression: it cannot be named, held, forged or typed into a ^t there.</li>
+<li>A relaxed ^t never stands in safe space: not named, nor read out of a place a system module's type lays open, nor handed to or taken back from a function whose signature holds one, nor a type that holds one where safe code could reach it (a field, an element, a payload, a parameter or a result). A sealed record (4.3) is the one way across: its fields are its module's alone, so a safe module holds one whole, the relaxed pointers in it unseen (mantle/dlist).</li>
+<li>The prefix mirrors the imported module's header: system 'path on a module without it is an error, as an unprefixed import of one is.</li>
+<li>The header is about the licence, not the body: a system module whose body is pure almac is allowed.</li>
+<li>A pointer constant (3.4) is a system module's to name, its own or an imported one: no licence travels with it, so safe space reaches storage at an address only through the ^t a system function returns.</li>
+<li>The header licenses the module; effects (8.7) say which of its functions reach its state, and who may call them.</li>
 </ul>
 <h2 id="10-mirror">10. Mirror</h2>
 <ul>
 <li>mirror is the module the compiler provides: bound in every module and at the prompt, never imported. It is the only way almac code reaches compiler state; a program that never names it does no reflection.</li>
-<li>Every accessor is total: an unknown name, word or address yields &quot;&quot; or zeros, never a failure.</li>
-<li>Text composed by type_name_of lasts until its next call; what, what_at, locals_at and slot_name_at share one buffer and last until the next of them. Copy to keep. Addresses die at reset.</li>
+<li>Every accessor is total: an unknown name, word or address yields &quot;&quot; or zeros, never a fault.</li>
+<li>Text composed by type_name_of lasts until its next call; what, what_at and locals_at share one buffer and last until the next of them. Copy to keep. Addresses die at reset.</li>
 </ul>
-<h3>10.1 Failures</h3>
+<h3>10.1 Faults</h3>
 <ul>
-<li>fault_kind from dword: a failure word (7.9); the type of on ... with f. as dword is the explicit escape.</li>
-<li>fault_owner_of, fault_name_of, fault_kind_of: fn (f fault_kind) -&gt; string — the declaring module, the failure, the kind (&quot;&quot; for a whole-failure word).</li>
+<li>fault_kind sealed dword: a fault word (7.9); the type of on ... with f. as dword is the explicit escape.</li>
+<li>fault_owner_of, fault_name_of, fault_kind_of: fn (f fault_kind) -&gt; string — the declaring module, fault, the kind (&quot;&quot; for a whole-fault word).</li>
+<li>fault_of (w dword) -&gt; fault_kind: a fault word read off a frame as the fault it names — the mint (6.6), the mirror's own.</li>
 </ul>
 <h3>10.2 Types</h3>
 <ul>
-<li>type_ref from dword: a type handle; no arithmetic, an untyped literal adopts it.</li>
+<li>type_ref sealed dword: a type handle; no arithmetic, no literal (the mirror owns it): the 0 type_named answers for none is told by (t as dword) == 0.</li>
 <li>type_name_of (t type_ref) -&gt; string: the name t is bound under, else its structure as a declaration writes it.</li>
+<li>type_named (name string) -&gt; type_ref: the type name (or m.name) is bound to, 0 for none.</li>
 <li>shape record {kind int, size int, element type_ref, count int}; shape_of (t type_ref, into s shape). kind:</li>
 </ul>
 <pre>
 0 primitive  1 array     2 record    3 pointer   4 slice
 5 named      6 function  7 incomplete            8 enum
-9 union     10 union subtype
+9 union     10 union subtype      12 index
+13 relaxed pointer
 </pre>
 <ul>
-<li>element: a named type's base, the element of an array, slice or pointer, a union's tag enum, a subtype's union. count: fields, labels or variants; a subtype's own index.</li>
+<li>element: a named type's base, the element of an array, slice or pointer (relaxed too), a union's tag enum, a subtype's union, the array an index indexes. count: fields, labels or variants; a subtype's own index.</li>
 <li>member record {offset int, of type_ref}; member_of (t type_ref, i int, into m member): a field's offset and type, a label's value, a variant's payload. member_name_of string (t type_ref, i int).</li>
 </ul>
 <h3>10.3 Running source</h3>
@@ -443,9 +748,9 @@ program union
   | rejected {report string}
 </pre>
 <ul>
-<li>run (source string, into v value): compile source into the live image, run it, classify the outcome. A raised failure wins over any result; a statement yields nothing; an integer-based scalar a number; double a real; a slice bytes. A source that does not compile, or a run during a compile, is rejected with its report.</li>
-<li>prepare (source string, into p program): compile and flush as run would, without running. Definitions and imports take effect; the code lives until reset. entry is a plain function returning the unit's value (of none for a statement).</li>
-<li>reify (of type_ref, bits int, extra int, real int, f fault_kind, into v value): classify what a prepared unit left (a0, a1, the bits of fa0, the failure word) as run does.</li>
+<li>run (source string, into v value): compile source into the live image, run it, classify the outcome. A raised fault wins over any result; a statement yields nothing; an integer-based scalar a number; double a real; a slice bytes. A source that does not compile, or a run during a compile, is rejected with its report. The source's top level allows every effect, so run is + ... (8.7).</li>
+<li>prepare (source string, into p program): compile and flush as run would, without running. Definitions and imports are bound; the code lives until reset. entry is a plain function returning the unit's value (of none for a statement). prepare is + ..., as run is.</li>
+<li>reify (of type_ref, bits int, extra int, real int, f fault_kind, into v value): classify what a prepared unit left (a0, a1, the bits of fa0, the fault word) as run does.</li>
 </ul>
 <h3>10.4 Code</h3>
 <ul>
@@ -464,9 +769,9 @@ defer keep_result ret test skip_else loop brk cont when
 </pre>
 <h3>10.5 Frames</h3>
 <ul>
-<li>slot record {start int, size int, flags dword, of type_ref}.</li>
-<li>vars_at (pc dword) -&gt; int: the parameters (first) and locals of the function covering pc. var_at (pc dword, i int, into s slot): the i-th one's fp offset, size, flags and type. var_name_at (pc dword, i int) -&gt; string.</li>
-<li>slot_name_at (pc dword, slot int, inner int) -&gt; string, slot_at (pc dword, slot int, inner int, into s slot): the frame word at fp + slot (inner &lt; 0), or byte inner of what the by-reference parameter at that slot points at, named as an expression (c.size, l[3], length name, &amp;x). Flag 128 marks the word of a by-reference parameter itself.</li>
+<li>frame_at (pc dword) -&gt; dword: the frame record of the function covering pc, 0 for none; a word, so only a system module (cast to ^frame_record) reads it.</li>
+<li>frame_record {name dword, vars ^[255]frame_var|none, next dword, of type_ref, name_size hword, params byte, count byte, is_inline bool} and frame_var {name dword, of type_ref, offset hword, name_size hword, flags byte, arrival byte, home byte}: laid out from the compiler's own structs. A name is its address and size. Flags: 1 to, 2 into, 4 from, 8 final, 16 local, 32 unused, 64 by reference, 128 kept in registers (no frame word). arrival is the register a parameter comes in, home the callee-saved one it lives in for the whole body: an integer register by number, f register n as 32 + n, 0 for none.</li>
+<li>The walking and naming (vars_at, var_at, slot names as c.size, l[3], length name, &amp;x) is core/tools/frame's.</li>
 </ul>
 <h3>10.6 Modules and the image</h3>
 <ul>
@@ -480,15 +785,18 @@ defer keep_result ret test skip_else loop brk cont when
 <p>EBNF: = defines, | alternative, ( ) group, [ ] optional, { }
 repetition, &quot;x&quot; terminal.</p>
 <pre>
-module       = [ importlist ] { declaration }
+module       = [ &quot;system&quot; ] [ &quot;shared&quot; ] [ importlist ] { declaration }
                  [ &quot;...&quot; { definition } ] .
-importlist   = &quot;import&quot; string { &quot;,&quot; string } .
+importlist   = &quot;import&quot; importitem { &quot;,&quot; importitem } .
+importitem   = [ &quot;system&quot; ] string .
 
-declaration  = functionproto | vardecl | constdecl
-             | typedecl | failuredecl .
-definition   = fndef | declaration .
+declaration  = functionproto | vardecl
+             | constdecl | typedecl | faultdecl .
+definition   = fndef | modulebody | declaration .
+modulebody   = &quot;body&quot; { ( &quot;var&quot; | &quot;final&quot; ) vardefs } body .
 
-functionproto = ident &quot;fn&quot; signature [ &quot;as&quot; qualident ] .
+functionproto = ident [ &quot;pure&quot; ] ( &quot;fn&quot; | &quot;task&quot; ) signature
+               [ &quot;as&quot; qualident ] .
 vardecl      = ( &quot;var&quot; | &quot;final&quot; ) vardefs .
 constdecl    = ( ident | ident &quot;.&quot; ident ) &quot;=&quot; constval .
 constval     = element | [ &quot;[&quot; &quot;]&quot; type ] arrayconst
@@ -503,7 +811,7 @@ constprimary = constatom
              | ( &quot;and&quot; | &quot;or&quot; ) [ constatom
                { &quot;,&quot; constatom } ]
              | &quot;not&quot; constatom .
-constatom    = &quot;true&quot; | &quot;false&quot; | &quot;none&quot;
+constatom    = &quot;none&quot;
              | integer | hex | fp | character | string
              | qualident [ &quot;.&quot; ident ]
              | &quot;(&quot; constexpr &quot;)&quot; .
@@ -513,33 +821,41 @@ recordconst  = &quot;{&quot; [ constinit { &quot;,&quot; constinit }
                [ &quot;,&quot; ] ] &quot;}&quot; .
 constinit    = ident &quot;:&quot; element .
 typedecl     = ident
-               ( ( &quot;as&quot; | &quot;from&quot; | &quot;affine&quot; ) typename
+               ( ( &quot;as&quot; | &quot;sealed&quot; | &quot;owned&quot; ) typename
+               | &quot;owned&quot; &quot;[&quot; &quot;]&quot; type
+               | ( &quot;owned&quot; | &quot;sealed&quot; [ &quot;owned&quot; ] ) &quot;record&quot; recdef
                | structtype ) .
-failuredecl  = ident &quot;failure&quot;
-               ( &quot;as&quot; qualident
-               | &quot;{&quot; ident { &quot;,&quot; ident } &quot;}&quot; ) .
+faultdecl    = &quot;fault&quot; ( &quot;as&quot; ident
+                       | &quot;{&quot; ident { &quot;,&quot; ident } &quot;}&quot; ) .
 vardefs      = vardef { &quot;,&quot; vardef } [ &quot;,&quot; ] .
 vardef       = ident { &quot;,&quot; ident } type .
 
-fndef        = ident [ &quot;inline&quot; ] &quot;fn&quot; signature
+fndef        = ident [ &quot;inline&quot; ] [ &quot;pure&quot; ] ( &quot;fn&quot; | &quot;task&quot; ) signature
                ( &quot;as&quot; qualident | &quot;...&quot;
                | { ( &quot;var&quot; | &quot;final&quot; ) vardefs }
                  ( body | asmbody ) ) .
 asmbody      = &quot;asm&quot; [ &quot;naked&quot; ] compound .
 signature    = &quot;(&quot; [ param { &quot;,&quot; param } ] &quot;)&quot;
-               [ &quot;-&gt;&quot; type ] [ failures ] .
-param        = ( &quot;into&quot; | &quot;var&quot; | &quot;from&quot; ) ident type
-             | ident [ &quot;...&quot; ] type .
-failures     = &quot;!&quot; ( &quot;...&quot; | qualident
-               { &quot;|&quot; qualident } [ &quot;|&quot; &quot;...&quot; ] ) .
+               [ &quot;-&gt;&quot; type ] [ effects ] [ faults ] .
+effects      = &quot;+&quot; &quot;...&quot; | &quot;+&quot; ident { &quot;+&quot; ident } .
+param        = ( &quot;into&quot; | &quot;to&quot; | &quot;from&quot; ) ident type
+             | ident [ &quot;shared&quot; ] type .
+faults       = &quot;!&quot; ( &quot;...&quot; | ident { &quot;|&quot; ident }
+               [ &quot;|&quot; &quot;...&quot; ] ) .
 
-type         = [ &quot;const&quot; ] ( typename | structtype ) .
+type         = [ &quot;const&quot; ] ( typename [ &quot;|&quot; &quot;none&quot; ]
+                           | structtype )
+             | &quot;owned&quot; ( &quot;[&quot; &quot;]&quot; type | typename ) .
 structtype   = &quot;^&quot; type [ &quot;|&quot; &quot;none&quot; ]
+             | &quot;relaxed&quot; &quot;^&quot; type [ &quot;|&quot; &quot;none&quot; ]
+             | &quot;[&quot; &quot;into&quot; typename &quot;]&quot; [ &quot;|&quot; &quot;none&quot; ]
              | &quot;[&quot; [ constexpr ] &quot;]&quot; type
              | &quot;record&quot; recdef
              | &quot;enum&quot; ident { &quot;|&quot; ident }
              | &quot;union&quot; unionvariant { &quot;|&quot; unionvariant }
-             | &quot;fn&quot; signature .
+             | [ &quot;pure&quot; ] &quot;fn&quot; [ &quot;|&quot; &quot;none&quot; ] signature
+             | &quot;do&quot; &quot;(&quot; [ param { &quot;,&quot; param } ] &quot;)&quot;
+               [ &quot;-&gt;&quot; type ] .
 typename     = qualident [ &quot;.&quot; ident ] .
 recdef       = &quot;{&quot; [ vardefs ] &quot;}&quot; .
 unionvariant = ident [ recdef ] .
@@ -547,32 +863,35 @@ qualident    = ident [ &quot;.&quot; ident ] .
 
 body         = &quot;{&quot; [ stmts ] { handler } &quot;}&quot; .
 handler      = &quot;on&quot; ( &quot;...&quot; [ &quot;with&quot; ident ]
-                    | failureref { &quot;|&quot; failureref } )
+                    | faultref { &quot;|&quot; faultref } )
                &quot;:&quot; stmts .
-failureref   = qualident [ &quot;.&quot; ident ] .
+faultref     = ident [ &quot;.&quot; ident ] .
 compound     = &quot;{&quot; [ stmts ] &quot;}&quot; .
 stmts        = stmt { stmt } .
-stmt         = return | defer | raise | for | forwith
-             | break | continue | if | guard | when
-             | with | ( expr &quot;;&quot; ) .
+stmt         = return | defer | raise | for | forwith | forguard
+             | break | continue | if | guard | ensure | assert
+             | when | with | pattern | ( expr &quot;;&quot; ) .
 return       = &quot;return&quot; expr &quot;;&quot; .
-defer        = &quot;defer&quot; expr &quot;;&quot; .
-raise        = &quot;raise&quot; qualident &quot;.&quot; ident &quot;;&quot; .
+defer        = &quot;defer&quot; [ &quot;!&quot; ] expr &quot;;&quot; .
+raise        = &quot;raise&quot; ident &quot;.&quot; ident &quot;;&quot; .
 for          = &quot;for&quot; [ expr [ &quot;;&quot; expr ] ] compound .
 forwith      = &quot;for&quot; &quot;with&quot; ident &quot;=&quot; expr &quot;;&quot; expr
                compound .
+forguard     = &quot;for&quot; &quot;guard&quot; ident type [ &quot;;&quot; expr ]
+               compound .
 if           = &quot;if&quot; expr compound
                [ &quot;else&quot; ( if | compound ) ] .
-guard        = &quot;guard&quot; ident [ typename ]
-               &quot;|&quot; escape &quot;;&quot; .
-escape       = &quot;return&quot; arg
-             | &quot;raise&quot; qualident &quot;.&quot; ident
+guard        = &quot;guard&quot; ident type [ &quot;|&quot; escape ] &quot;;&quot; .
+ensure       = &quot;ensure&quot; expr [ &quot;|&quot; escape ] &quot;;&quot; .
+assert       = &quot;assert&quot; expr &quot;;&quot; .
+escape       = &quot;return&quot; expr
+             | &quot;raise&quot; ident &quot;.&quot; ident
              | &quot;break&quot; | &quot;continue&quot; .
 when         = &quot;when&quot; expr
                &quot;{&quot; { case } [ elsecase ] &quot;}&quot; .
 case         = &quot;*&quot; caselabel { &quot;,&quot; caselabel }
                &quot;:&quot; stmts .
-caselabel    = integer | hex | character | qualident .
+caselabel    = integer | hex | character | qualident | &quot;none&quot; .
 elsecase     = &quot;*&quot; &quot;else&quot; &quot;:&quot; stmts .
 with         = &quot;with&quot; ident &quot;=&quot; designator &quot;;&quot; .
 designator   = atom { index | field | deref } .
@@ -582,10 +901,15 @@ continue     = &quot;continue&quot; &quot;;&quot; .
 expr         = assign .
 assign       = compare
                [ ( &quot;=&quot; | &quot;+=&quot; | &quot;-=&quot; ) compare
-               | &quot;=&quot; recordexpr ] .
+               | &quot;=&quot; recordexpr | &quot;=&quot; variantexpr ] .
 recordexpr   = &quot;{&quot; [ fieldinit { &quot;,&quot; fieldinit }
                [ &quot;,&quot; ] ] &quot;}&quot; .
-fieldinit    = ident &quot;:&quot; ( expr | recordexpr ) .
+fieldinit    = ident &quot;:&quot; ( expr | recordexpr | variantexpr ) .
+variantexpr  = typename [ recordexpr ] | &quot;none&quot; .
+pattern      = &quot;{&quot; fieldpat { &quot;,&quot; fieldpat } &quot;}&quot; &quot;=&quot; compare
+               &quot;;&quot; .
+fieldpat     = ident &quot;:&quot; ( ident | &quot;{&quot; fieldpat
+               { &quot;,&quot; fieldpat } &quot;}&quot; ) .
 compare      = addition [ relation addition ] .
 relation     = &quot;==&quot; | &quot;!=&quot; | &quot;&lt;&quot; | &quot;&lt;=&quot; | &quot;&gt;&quot; | &quot;&gt;=&quot; .
 addition     = multiply { ( &quot;+&quot; | &quot;-&quot; ) multiply } .
@@ -594,18 +918,20 @@ cast         = unary [ &quot;as&quot; type ] .
 unary        = [ &quot;-&quot; ] postfix .
 postfix      = primary { index | field | deref }
                [ args ] .
-args         = arg { &quot;,&quot; arg } .
-arg          = [ &quot;into&quot; | &quot;var&quot; | &quot;from&quot; ] atom
+args         = arg { &quot;,&quot; arg } { block }
+             | block { block } .
+block        = &quot;do&quot; [ ident { &quot;,&quot; ident } ] compound .
+arg          = [ &quot;into&quot; | &quot;to&quot; | &quot;from&quot; ] atom
                { index | field | deref }
              | &quot;into&quot; .
 index        = &quot;[&quot; expr [ &quot;:&quot; expr ] &quot;]&quot; .
 field        = &quot;.&quot; ident .
 deref        = &quot;^&quot; .
-primary      = atom | ifexpr .
-atom         = &quot;none&quot; | &quot;true&quot; | &quot;false&quot;
+primary      = atom | ifexpr | when .
+atom         = &quot;none&quot;
              | integer | hex | fp | character | string
              | qualident
-             | &quot;fn&quot; atom { index | field | deref }
+             | ( &quot;fn&quot; | &quot;await&quot; ) atom { index | field | deref }
              | &quot;(&quot; expr &quot;)&quot; .
 ifexpr       = &quot;if&quot; expr compound
                [ &quot;else&quot; ( ifexpr | compound ) ] .
@@ -619,8 +945,10 @@ hex          = &quot;0&quot; &quot;x&quot; hexdigit { hexdigit } .
 fp           = digit { digit } &quot;.&quot; digit { digit }
                [ &quot;e&quot; [ &quot;+&quot; | &quot;-&quot; ] digit { digit } ] .
 character    = &quot;'&quot; any-byte-except-quote &quot;'&quot; .
-string       = '&quot;' { any-byte-except-quote } '&quot;'
+string       = '&quot;' { textbyte | '&quot;&quot;' | &quot;{{&quot; | &quot;}}&quot;
+                   | &quot;{&quot; expr &quot;}&quot; } '&quot;'
              | shortstring .
+textbyte     = any-byte-except-quote-or-brace .
 shortstring  = &quot;'&quot;
                { any-byte-except-whitespace-or-closer } .
 comment      = &quot;--&quot; { any-byte-except-newline } newline .

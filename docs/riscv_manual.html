@@ -12,8 +12,8 @@
 <p class="subtitle">The instruction set cheatsheet</p>
 <address>ortfero</address>
 <p>The RISC-V instruction set as the aldan machine runs it: RV64
-with M, F, D, Zicsr, Zifencei, Zba, Zbb, Zbs, Sdtrig and a
-subset of V, in machine mode. Each instruction is listed with
+with M, F, D, Zicsr, Zifencei, Zba and Zbb, in machine
+mode. Each instruction is listed with
 what it does; whatever aldan leaves out is marked. Opcodes,
 CSR numbers and codes are hexadecimal; bit positions, counts
 and sizes are decimal. The devices and the memory map are in
@@ -28,23 +28,23 @@ the aldan codex.</p>
 <tbody>
 <tr><td>I</td><td>The base integer set</td><td>Yes</td></tr>
 <tr><td>M</td><td>Multiply and divide</td><td>Yes</td></tr>
-<tr><td>A</td><td>Atomics: LR/SC and AMO</td><td>No</td></tr>
+<tr><td>A</td><td>Atomics: LR/SC and AMO</td><td>Yes</td></tr>
 <tr><td>F</td><td>Single-precision float</td><td>Yes</td></tr>
 <tr><td>D</td><td>Double-precision float</td><td>Yes</td></tr>
 <tr><td>C</td><td>16-bit compressed encodings</td><td>No</td></tr>
-<tr><td>V</td><td>Vectors</td><td>Subset</td></tr>
+<tr><td>V</td><td>Vectors</td><td>No</td></tr>
 <tr><td>Zicsr</td><td>CSR access</td><td>Yes</td></tr>
 <tr><td>Zifencei</td><td>fence.i</td><td>A no-op</td></tr>
 <tr><td>Zicntr</td><td>Counters: time, cycle, instret</td><td>Partial</td></tr>
 <tr><td>Zba</td><td>Address generation</td><td>Yes</td></tr>
 <tr><td>Zbb</td><td>Basic bit manipulation</td><td>Yes</td></tr>
-<tr><td>Zbs</td><td>Single-bit operations</td><td>Yes</td></tr>
-<tr><td>Sdtrig</td><td>Debug triggers</td><td>Yes</td></tr>
+<tr><td>Zbs</td><td>Single-bit operations</td><td>No</td></tr>
+<tr><td>Sdtrig</td><td>Debug triggers</td><td>No</td></tr>
 </tbody>
 </table>
 <p>Aldan has time and instret but not cycle. G is shorthand for
 IMAFD with Zicsr and Zifencei, so aldan is
-rv64imfdv_zicsr_zifencei_zba_zbb_zbs: G without A, plus V.</p>
+rv64imafd_zicsr_zifencei_zba_zbb: G plus Zba and Zbb.</p>
 <h3>Privilege levels</h3>
 <table>
 <thead>
@@ -102,10 +102,6 @@ them across a call:</p>
 <p>A single held in a 64-bit register is NaN-boxed: the upper 32
 bits are all ones. A single that is not boxed reads as the
 canonical NaN.</p>
-<h3>Vector registers</h3>
-<p>32 registers v0 to v31 of VLEN = 256 bits on aldan, and the
-CSRs vl, vtype, vstart, vxrm and vxsat. v0 holds the mask of a
-masked instruction. All of them are caller-saved.</p>
 <h3>Memory</h3>
 <ul>
 <li>One byte-addressed space of 2^64 bytes, little-endian.</li>
@@ -126,7 +122,6 @@ B  |  12,10:5  |  rs2  |  rs1  |  f3 |  4:1,11 | opcode |
 U  |            imm 31:12            |    rd   | opcode |
 J  |       imm 20,10:1,11,19:12      |    rd   | opcode |
 R4 |  rs3,fmt  |  rs2  |  rs1  |  rm |    rd   | opcode |
-V  |   f6,vm   |  vs2  |  vs1  |  f3 |    vd   |   57   |
 </pre>
 <ul>
 <li>Every immediate is sign-extended from its top bit, which is always bit 31 of the word.</li>
@@ -145,15 +140,13 @@ V  |   f6,vm   |  vs2  |  vs1  |  f3 |    vd   |   57   |
 <tr><td>0F</td><td>MISC-MEM</td><td>3B</td><td>OP-32</td></tr>
 <tr><td>13</td><td>OP-IMM</td><td>43-4F</td><td>MADD, MSUB, NMSUB, NMADD</td></tr>
 <tr><td>17</td><td>AUIPC</td><td>53</td><td>OP-FP</td></tr>
-<tr><td>1B</td><td>OP-IMM-32</td><td>57</td><td>OP-V</td></tr>
+<tr><td>1B</td><td>OP-IMM-32</td><td></td><td></td></tr>
 <tr><td>23</td><td>STORE</td><td>63</td><td>BRANCH</td></tr>
 <tr><td>27</td><td>STORE-FP</td><td>67</td><td>JALR</td></tr>
-<tr><td></td><td></td><td>6F</td><td>JAL</td></tr>
+<tr><td>2F</td><td>AMO</td><td>6F</td><td>JAL</td></tr>
 <tr><td></td><td></td><td>73</td><td>SYSTEM</td></tr>
 </tbody>
 </table>
-<p>LOAD-FP and STORE-FP carry the vector loads and stores too,
-told apart by the width field.</p>
 <h2 id="base-integer-set">Base integer set</h2>
 <h3>Arithmetic and logic</h3>
 <table>
@@ -296,6 +289,24 @@ quotient and rs1 for the remainder. The one signed overflow,
 the most negative number divided by -1, gives rs1 and
 remainder 0. For a full 128-bit product, take mulh then mul
 with the same operands.</p>
+<h2 id="a-atomics">A: atomics</h2>
+<table>
+<thead>
+<tr><th>Instruction</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td>lr.d rd, (rs1)</td><td>Load the doubleword and reserve its address</td></tr>
+<tr><td>sc.d rd, rs2, (rs1)</td><td>Store rs2 if the reservation stands: rd = 0, or else 1</td></tr>
+<tr><td>amoswap.d rd, rs2, (rs1)</td><td>rd = the old doubleword, memory = rs2</td></tr>
+<tr><td>amoadd.d, amoand.d, amoor.d, amoxor.d</td><td>rd = the old doubleword, memory = old op rs2</td></tr>
+<tr><td>amomin.d, amomax.d, amominu.d, amomaxu.d</td><td>rd = the old doubleword, memory = the lesser or the greater</td></tr>
+<tr><td>the same with .w</td><td>On a 32-bit word, loaded sign-extended</td></tr>
+</tbody>
+</table>
+<p>The address is in rs1 and has no offset; it must be aligned to
+the size, or the instruction traps as a misaligned load (lr)
+or store. A trap or another sc drops the reservation. With
+one hart the aq and rl ordering bits change nothing.</p>
 <h2 id="f-and-d-floating-point">F and D: floating point</h2>
 <p>F works on 32-bit singles (suffix .s), D on 64-bit doubles
 (.d); every instruction listed with .s has a .d twin. Operands
@@ -466,19 +477,6 @@ rdcycle, is not on aldan.</p>
 </table>
 <p>orc.b finds a zero byte in a word at once, as a string search
 wants; rev8 turns a big-endian value around.</p>
-<h2 id="zbs-single-bit-operations">Zbs: single-bit operations</h2>
-<table>
-<thead>
-<tr><th>Instruction</th><th>What it does</th></tr>
-</thead>
-<tbody>
-<tr><td>bset rd, rs1, rs2</td><td>rs1 with bit rs2 and 63 set</td></tr>
-<tr><td>bclr</td><td>With that bit cleared</td></tr>
-<tr><td>binv</td><td>With that bit inverted</td></tr>
-<tr><td>bext rd, rs1, rs2</td><td>rd = bit rs2 and 63 of rs1</td></tr>
-<tr><td>bseti, bclri, binvi, bexti</td><td>The same with a 6-bit index</td></tr>
-</tbody>
-</table>
 <h2 id="machine-mode">Machine mode</h2>
 <h3>Trap CSRs</h3>
 <table>
@@ -529,14 +527,6 @@ interrupts.</p>
 <p>MTIP is high while mtime &gt;= mtimecmp, two 64-bit registers of
 the clint; writing a later mtimecmp clears it. MSIP is bit 0
 of the clint's msip register. The time CSR reads mtime.</p>
-<h3>Debug triggers (Sdtrig)</h3>
-<p>tselect (7A0) picks a trigger; tdata1 (7A1) sets it up, its
-type in bits 63-60; tdata2 (7A2) holds its address; tinfo
-(7A4) lists the types it can take. Aldan has 8 triggers of
-type 6, mcontrol6 (execute at an exact address), and 3, icount
-(step a count of instructions). A trigger that fires is a
-breakpoint: mcause 3. tcontrol (7A5) holds the bit that keeps
-triggers off inside a handler.</p>
 <h2 id="the-plic">The PLIC</h2>
 <p>The platform-level interrupt controller gathers the lines of
 the devices and offers them to the harts as one external
@@ -562,222 +552,5 @@ interrupt, MEIP.</p>
 </table>
 <p>All registers are 32 bits. Aldan has one context, 0 for hart 0
 in machine mode, sources 1 to 5F and priorities 0 to 7.</p>
-<h2 id="v-vectors">V: vectors</h2>
-<h3>The model</h3>
-<ul>
-<li>Each of the 32 registers holds VLEN bits: 256 on aldan, so vlenb = 32 bytes.</li>
-<li>vtype sets the element width SEW and the group LMUL: a group of LMUL registers acts as one longer register, and an operand names its first, a multiple of LMUL.</li>
-<li>vl is the number of elements an instruction works on, at most VLMAX = LMUL * VLEN / SEW. The ones past vl are the tail.</li>
-<li>A masked instruction, written with a last operand v0.t, works only on the elements whose bit is set in v0: bit i of v0 for element i.</li>
-<li>vta and vma pick what tail and masked-off elements become: undisturbed, or agnostic (anything, perhaps all ones). Aldan always leaves them undisturbed.</li>
-<li>vstart is the element to resume from after a trap; it is 0 otherwise.</li>
-</ul>
-<table>
-<thead>
-<tr><th>SEW</th><th>m1</th><th>m2</th><th>m4</th><th>m8</th><th>Elements of VLEN 256</th></tr>
-</thead>
-<tbody>
-<tr><td>e8</td><td>32</td><td>64</td><td>128</td><td>256</td><td></td></tr>
-<tr><td>e16</td><td>16</td><td>32</td><td>64</td><td>128</td><td></td></tr>
-<tr><td>e32</td><td>8</td><td>16</td><td>32</td><td>64</td><td></td></tr>
-<tr><td>e64</td><td>4</td><td>8</td><td>16</td><td>32</td><td></td></tr>
-</tbody>
-</table>
-<h3>Configuration</h3>
-<table>
-<thead>
-<tr><th>Instruction</th><th>What it does</th></tr>
-</thead>
-<tbody>
-<tr><td>vsetvli rd, rs1, e32, m4, ta, ma</td><td>vtype = e32, m4, ta, ma; vl = min(rs1, VLMAX); rd = vl</td></tr>
-<tr><td>vsetivli rd, uimm, vtype</td><td>The same with a 5-bit count</td></tr>
-<tr><td>vsetvl rd, rs1, rs2</td><td>The same with vtype in rs2</td></tr>
-</tbody>
-</table>
-<p>With rs1 = zero and rd not zero, vl = VLMAX. With both zero,
-vl stays and only vtype changes.</p>
-<table>
-<thead>
-<tr><th>vtype bits</th><th>Field</th><th>Values</th></tr>
-</thead>
-<tbody>
-<tr><td>2-0</td><td>vlmul</td><td>0 m1, 1 m2, 2 m4, 3 m8; 5 mf8, 6 mf4, 7 mf2</td></tr>
-<tr><td>5-3</td><td>vsew</td><td>0 e8, 1 e16, 2 e32, 3 e64</td></tr>
-<tr><td>6</td><td>vta</td><td>Tail agnostic</td></tr>
-<tr><td>7</td><td>vma</td><td>Mask agnostic</td></tr>
-<tr><td>63</td><td>vill</td><td>The vtype asked for is not supported</td></tr>
-</tbody>
-</table>
-<p>A vtype aldan does not support (fractional LMUL, or SEW above
-64) sets vill and vl = 0, and then every vector instruction
-but vset is illegal.</p>
-<table>
-<thead>
-<tr><th>CSR</th><th>Number</th><th>What it holds</th></tr>
-</thead>
-<tbody>
-<tr><td>vstart</td><td>008</td><td>The first element to work on</td></tr>
-<tr><td>vxsat</td><td>009</td><td>Set by a saturating instruction that clamped</td></tr>
-<tr><td>vxrm</td><td>00A</td><td>Fixed-point rounding: 0 rnu (to nearest, up), 1 rne, 2 rdn (truncate), 3 rod (to odd)</td></tr>
-<tr><td>vcsr</td><td>00F</td><td>vxrm in bits 2-1, vxsat in bit 0</td></tr>
-<tr><td>vl</td><td>C20</td><td>The element count, read only</td></tr>
-<tr><td>vtype</td><td>C21</td><td>The type, read only</td></tr>
-<tr><td>vlenb</td><td>C22</td><td>VLEN in bytes, read only</td></tr>
-</tbody>
-</table>
-<h3>A loop</h3>
-<p>The count left goes into vsetvli at each pass, and the pass
-takes as many elements as fit; there is no remainder loop.
-This adds 1 to a0 words from a1 into a2:</p>
-<pre>
-loop:
-    vsetvli t0, a0, e32, m8, ta, ma
-    vle32.v v8, (a1)
-    vadd.vi v8, v8, 1
-    vse32.v v8, (a2)
-    sub     a0, a0, t0
-    sh2add  a1, t0, a1
-    sh2add  a2, t0, a2
-    bnez    a0, loop
-</pre>
-<h3>Operands</h3>
-<p>An instruction is named for its operands: .vv two vectors, .vx
-a vector and an integer register, .vi a vector and a 5-bit
-immediate, .vf a vector and a float register, .vs a vector and
-element 0 of another, .mm two masks, .vvm and the rest a mask
-in v0 as well. The second source comes first: vsub.vv vd, vs2,
-vs1 is vd = vs2 - vs1. The immediate is signed, but unsigned
-for shifts and slides.</p>
-<h3>Loads and stores</h3>
-<table>
-<thead>
-<tr><th>Instruction</th><th>What it does</th></tr>
-</thead>
-<tbody>
-<tr><td>vle8.v, vle16.v, vle32.v, vle64.v vd, (rs1)</td><td>Unit stride: vl elements from rs1 on</td></tr>
-<tr><td>vse8.v ... vse64.v vs3, (rs1)</td><td>Unit-stride store</td></tr>
-<tr><td>vlse8.v ... vlse64.v vd, (rs1), rs2</td><td>Strided: element i from rs1 + i * rs2</td></tr>
-<tr><td>vsse8.v ... vsse64.v</td><td>Strided store</td></tr>
-<tr><td>vluxei8.v ... vluxei64.v vd, (rs1), vs2</td><td>Indexed: element i from rs1 + vs2[i]; vloxei in order</td></tr>
-<tr><td>vsuxei8.v ..., vsoxei8.v ...</td><td>Indexed stores</td></tr>
-<tr><td>vl1r.v vd, (rs1)</td><td>One whole register, whatever vl</td></tr>
-<tr><td>vs1r.v vs3, (rs1)</td><td>Store one whole register</td></tr>
-</tbody>
-</table>
-<p>On aldan the element width of a load or store must equal SEW,
-and an index is SEW bits too. There are no mask loads (vlm.v),
-no fault-only-first, no segments and no vl2r.v to vl8r.v.</p>
-<h3>Integer arithmetic</h3>
-<table>
-<thead>
-<tr><th>Instruction</th><th>What it does</th></tr>
-</thead>
-<tbody>
-<tr><td>vadd.vv, .vx, .vi</td><td>vd = vs2 + vs1</td></tr>
-<tr><td>vsub.vv, .vx</td><td>vd = vs2 - vs1</td></tr>
-<tr><td>vrsub.vx, .vi</td><td>vd = x - vs2; vneg.v is vrsub.vx vd, vs, zero</td></tr>
-<tr><td>vand, vor, vxor .vv, .vx, .vi</td><td>Bitwise; vnot.v is vxor.vi vd, vs, -1</td></tr>
-<tr><td>vsll, vsrl, vsra .vv, .vx, .vi</td><td>Shifts by the low log2(SEW) bits</td></tr>
-<tr><td>vmin, vminu, vmax, vmaxu .vv, .vx</td><td>Smaller, larger, signed and unsigned</td></tr>
-<tr><td>vmul .vv, .vx</td><td>Low half of the product</td></tr>
-<tr><td>vmulh, vmulhu, vmulhsu .vv, .vx</td><td>High half: signed, unsigned, signed * unsigned</td></tr>
-<tr><td>vmacc.vv, .vx</td><td>vd = vd + vs1 * vs2</td></tr>
-<tr><td>vnmsac.vv, .vx</td><td>vd = vd - vs1 * vs2</td></tr>
-<tr><td>vwmul, vwmulu, vwmulsu .vv, .vx</td><td>Widening: a 2 * SEW product into a group of 2 * LMUL</td></tr>
-<tr><td>vwadd, vwaddu .vv, .vx</td><td>Widening sum; vwadd.vx vd, vs, zero sign-extends</td></tr>
-<tr><td>vmerge.vvm, .vxm, .vim</td><td>vd = vs1, x or imm where v0 is set, else vs2</td></tr>
-<tr><td>vmv.v.v, .v.x, .v.i</td><td>Copy or splat into vd</td></tr>
-</tbody>
-</table>
-<h3>Compare</h3>
-<p>Each sets bit i of the mask vd to the result for element i.</p>
-<table>
-<thead>
-<tr><th>Instruction</th><th>What it does</th></tr>
-</thead>
-<tbody>
-<tr><td>vmseq, vmsne .vv, .vx, .vi</td><td>Equal, not equal</td></tr>
-<tr><td>vmslt, vmsltu .vv, .vx</td><td>Less, signed and unsigned</td></tr>
-<tr><td>vmsle, vmsleu .vv, .vx, .vi</td><td>Less or equal</td></tr>
-<tr><td>vmsgt, vmsgtu .vx, .vi</td><td>Greater; for .vv swap the operands of vmslt</td></tr>
-</tbody>
-</table>
-<h3>Fixed point</h3>
-<table>
-<thead>
-<tr><th>Instruction</th><th>What it does</th></tr>
-</thead>
-<tbody>
-<tr><td>vsadd, vsaddu .vv, .vx, .vi</td><td>Add, clamped to the range</td></tr>
-<tr><td>vssub, vssubu .vv, .vx</td><td>Subtract, clamped</td></tr>
-<tr><td>vaadd.vv, .vx</td><td>(vs2 + vs1) / 2, rounded by vxrm, without overflow</td></tr>
-<tr><td>vsmul.vv, .vx</td><td>vs2 * vs1 &gt;&gt; (SEW - 1), rounded and clamped: a Q15 or Q31 product</td></tr>
-<tr><td>vssra.vv, .vx, .vi</td><td>Arithmetic shift right, rounded by vxrm</td></tr>
-</tbody>
-</table>
-<p>A clamp sets vxsat.</p>
-<h3>Slides and moves</h3>
-<table>
-<thead>
-<tr><th>Instruction</th><th>What it does</th></tr>
-</thead>
-<tbody>
-<tr><td>vslideup.vx, .vi vd, vs2, n</td><td>vd[i + n] = vs2[i]; vd[0] to vd[n - 1] keep their value</td></tr>
-<tr><td>vslidedown.vx, .vi</td><td>vd[i] = vs2[i + n], 0 past VLMAX</td></tr>
-<tr><td>vslide1up.vx vd, vs2, rs1</td><td>vd[0] = rs1, vd[i + 1] = vs2[i]</td></tr>
-<tr><td>vslide1down.vx</td><td>vd[i] = vs2[i + 1], vd[vl - 1] = rs1</td></tr>
-<tr><td>vmv.x.s rd, vs2</td><td>rd = element 0, sign-extended</td></tr>
-<tr><td>vmv.s.x vd, rs1</td><td>Element 0 = rs1</td></tr>
-</tbody>
-</table>
-<h3>Reductions and masks</h3>
-<table>
-<thead>
-<tr><th>Instruction</th><th>What it does</th></tr>
-</thead>
-<tbody>
-<tr><td>vredsum.vs vd, vs2, vs1</td><td>vd[0] = vs1[0] + the sum of vs2</td></tr>
-<tr><td>vredmax, vredmaxu, vredmin, vredminu</td><td>The same with max or min, from vs1[0]</td></tr>
-<tr><td>vmand, vmnand, vmandn, vmor, vmnor, vmorn, vmxor, vmxnor .mm</td><td>Mask logic, bit by bit: vs2 op vs1. vmnand, vmnor, vmxnor invert the result; vmandn, vmorn invert vs1</td></tr>
-<tr><td>vcpop.m rd, vs2</td><td>The count of set bits below vl</td></tr>
-<tr><td>vfirst.m rd, vs2</td><td>The index of the first set bit, or -1</td></tr>
-</tbody>
-</table>
-<p>vmmv.m is vmand.mm vd, vs, vs; vmnot.m is vmnand.mm vd, vs,
-vs; vmclr.m is vmxor.mm vd, vd, vd; vmset.m is vmxnor.mm vd,
-vd, vd.</p>
-<h3>Float</h3>
-<p>SEW 32 or 64 only, rounded by frm.</p>
-<table>
-<thead>
-<tr><th>Instruction</th><th>What it does</th></tr>
-</thead>
-<tbody>
-<tr><td>vfadd, vfsub, vfmul, vfdiv .vv, .vf</td><td>vd = vs2 op vs1, or op rs1</td></tr>
-<tr><td>vfmin, vfmax .vv, .vf</td><td>Smaller, larger</td></tr>
-<tr><td>vfsgnj, vfsgnjn .vv, .vf</td><td>Sign injection; vfneg.v is vfsgnjn.vv vd, vs, vs</td></tr>
-<tr><td>vfmacc.vv, .vf</td><td>vd = vd + vs1 * vs2</td></tr>
-<tr><td>vfsqrt.v vd, vs2</td><td>Square root</td></tr>
-<tr><td>vfcvt.x.f.v, vfcvt.xu.f.v</td><td>Float to integer, by frm</td></tr>
-<tr><td>vfcvt.rtz.x.f.v, vfcvt.rtz.xu.f.v</td><td>Float to integer, truncated</td></tr>
-<tr><td>vfcvt.f.x.v, vfcvt.f.xu.v</td><td>Integer to float</td></tr>
-<tr><td>vfmv.v.f vd, rs1</td><td>Splat a float</td></tr>
-<tr><td>vfmv.f.s rd, vs2</td><td>rd = element 0</td></tr>
-<tr><td>vfmv.s.f vd, rs1</td><td>Element 0 = rs1</td></tr>
-<tr><td>vfredusum.vs</td><td>vd[0] = vs1[0] + the sum of vs2</td></tr>
-</tbody>
-</table>
-<h3>Missing on aldan</h3>
-<p>These decode as illegal instructions: vdiv, vdivu, vrem and
-vremu; vrgather, vcompress, vid.v and viota.m; vzext and
-vsext; every narrowing instruction (vnsrl, vnclip, vfncvt) and
-the widening ones but the vwmul and vwadd families; vmv1r.v to
-vmv8r.v; vredand, vredor, vredxor, vmsbf, vmsif and vmsof;
-vfrsub, vfrdiv, vfsgnjx, the float compares, vfclass,
-vfredosum, vfredmax, vfredmin, vfmsac and the other fused
-forms but vfmacc; vaaddu, vasub and vasubu; vmadd, vnmsub and
-the carry instructions vadc, vsbc, vmadc and vmsbc. Instead of
-vmv1r.v use vl1r.v and vs1r.v through memory, or vmv.v.v under
-an LMUL that covers the group.</p>
 </body>
 </html>
